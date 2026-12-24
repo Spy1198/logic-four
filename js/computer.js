@@ -42,7 +42,10 @@ export function scoreBoard(board, me) {
 // "positions" counts every board the search looked at.
 // usePruning = false gives plain minimax, only used to compare the two.
 export function searchBestMove(game, depth, usePruning = true) {
-  const { board, inputs, hands, player: me } = game;
+  const { board, hands, player: me } = game;
+  // Inputs that nobody can know yet are null.
+  const inputs = [...game.inputs];
+  const nextInputs = [...game.nextInputs];
   const used = { 1: hands[1].map((gate) => gate.used), 2: hands[2].map((gate) => gate.used) };
   let positions = 0;
 
@@ -50,11 +53,24 @@ export function searchBestMove(game, depth, usePruning = true) {
   function movesOf(player) {
     const places = [0, 1, 2].filter((place) => !used[player][place]);
     const columns = SEARCH_ORDER.filter((column) => canDrop(board, column));
-    // The gates of the next round are not known yet. For those turns the
-    // search expects that everybody can drop their own disc anywhere.
+    // The gates of the next round are not known yet, and neither are new
+    // inputs. For those the search expects that everybody can drop their own disc anywhere.
     if (places.length === 0) return columns.map((column) => ({ column, owner: player }));
-    return columns.flatMap((column) => places.map((place) =>
-      ({ place, column, owner: ownerOf(hands[player][place].type, inputs, column) })));
+    return columns.flatMap((column) => {
+      const isUnknown = inputs[column] === null || inputs[column + 1] === null;
+      return places.map((place) => ({
+        place,
+        column,
+        owner: isUnknown ? player : ownerOf(hands[player][place].type, inputs, column),
+      }));
+    });
+  }
+
+  function setInputs(column, [left, right, nextLeft, nextRight]) {
+    inputs[column] = left;
+    inputs[column + 1] = right;
+    nextInputs[column] = nextLeft;
+    nextInputs[column + 1] = nextRight;
   }
 
   // Tries every move of "player" and returns the best one with its score.
@@ -67,9 +83,12 @@ export function searchBestMove(game, depth, usePruning = true) {
 
     for (const { place, column, owner } of movesOf(player)) {
       drop(board, column, owner);
+      const old = [inputs[column], inputs[column + 1], nextInputs[column], nextInputs[column + 1]];
+      setInputs(column, [old[2], old[3], null, null]);
       if (place !== undefined) used[player][place] = true;
       const score = scoreAfterMove(column, owner, player, depthLeft - 1, alpha, beta);
       if (place !== undefined) used[player][place] = false;
+      setInputs(column, old);
       undo(board, column);
 
       if (myTurn ? score > best.score : score < best.score) best = { place, column, score };

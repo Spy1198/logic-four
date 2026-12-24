@@ -3,7 +3,7 @@
 
 import { COLUMNS, canDrop } from "./board.js";
 import { LEVELS, chooseMove } from "./computer.js";
-import { boardSvg, discSvg, gateSvg, inputsSvg } from "./draw.js";
+import { boardSvg, discSvg, gateSvg, inputsSvg, socketsSvg } from "./draw.js";
 import { createGame, digitOf, otherPlayer, takeTurn } from "./game.js";
 import { GATES, HAND_SIZE } from "./gates.js";
 import { MAX_SECONDS, createMatch, matchWinner, nextMatch, scoreAfter } from "./match.js";
@@ -15,9 +15,10 @@ const HUMAN = 1;
 const COMPUTER = 2;
 const GATE_NAMES = Object.keys(GATES);
 const NO_LIMIT = MAX_SECONDS + 5; // the last step of the time slider
-const COMPUTER_WAITS = 900; // so you can see your own disc land
+const COMPUTER_WAITS = 500;
 const COMPUTER_SHOWS_GATE = 1000;
-const ROUND_PAUSE = 1500; // before the new inputs and gates come
+const TURN_PAUSE = 800; // so you can see what the gate did, before the inputs move
+const ROUND_PAUSE = 1500; // before the new gates come
 
 // Ready-made messages for online games. Only the number is sent.
 const SAYINGS = ["Nice!", "Oops", "Hmm...", "Hurry up!", "Good game"];
@@ -34,7 +35,7 @@ let selected; // which gate of the hand is in use, 0 to 2
 let aim = null; // the column the selected gate is held over
 let lastTry; // what takeTurn returned last, or null
 let shownTry; // the last try that was already animated
-let finishedRound = null; // still shown for a moment after its last turn
+let before = null; // the inputs and gates of the last turn, while they are still shown
 let nextStep; // timeout for whatever happens next by itself
 let turnTimer;
 
@@ -56,30 +57,32 @@ function startGame(newGame = createGame(Date.now(), starter)) {
 const againstComputer = () => mode in LEVELS;
 const isComputerTurn = () => againstComputer() && game.player === COMPUTER;
 const isFriendTurn = () => mode === "online" && (game.player !== me || !connected);
-const canChoose = () => !game.isOver && !finishedRound && !isComputerTurn() && !isFriendTurn();
+const canChoose = () => !game.isOver && !before && !isComputerTurn() && !isFriendTurn();
 
 const hand = () => game.hands[game.player];
 
 // Picks the first gate that is left, and starts the clock.
-function startTurn() {
+// slidColumn: the column whose inputs have to move down, if any.
+function startTurn(slidColumn = null) {
   clearTimeout(nextStep);
-  finishedRound = null;
+  before = null;
   selected = hand().findIndex((gate) => !gate.used);
   aim = null;
-  showAll();
+  showAll(slidColumn);
   startClock();
   if (!game.isOver && isComputerTurn()) nextStep = setTimeout(computerPicks, COMPUTER_WAITS);
 }
 
-// After the last turn of a round, the old inputs stay for a moment.
+// The used gate and its inputs stay for a moment. Then the inputs move down.
 function afterTurn() {
-  if (!lastTry.finishedRound) return startTurn();
+  if (game.isOver) return startTurn();
   clearTimeout(nextStep);
-  finishedRound = lastTry.finishedRound;
+  before = lastTry.before;
   aim = null;
   showAll();
   startClock();
-  nextStep = setTimeout(startTurn, ROUND_PAUSE);
+  const { column, isRoundOver } = lastTry;
+  nextStep = setTimeout(() => startTurn(column), isRoundOver ? ROUND_PAUSE : TURN_PAUSE);
 }
 
 function selectGate(type) {
@@ -101,7 +104,7 @@ function nextGate() {
 function aimAt(column) {
   if (!canChoose() || (column !== null && !canDrop(game.board, column))) return;
   aim = column;
-  showInputs();
+  showSockets();
 }
 
 // Clicking a column plays the selected gate there.
@@ -135,7 +138,7 @@ let lastTick = 0;
 
 // Online you also see your friend's time, but each side only ends its own turns.
 function isClockOn() {
-  if (match.seconds === null || game.isOver || finishedRound) return false;
+  if (match.seconds === null || game.isOver || before) return false;
   return mode === "online" ? connected : !isComputerTurn();
 }
 
@@ -385,7 +388,7 @@ function playerName(player) {
   return player === HUMAN ? "You" : "Computer";
 }
 
-function showAll() {
+function showAll(slidColumn = null) {
   document.body.classList.toggle("is-online", mode === "online");
   document.body.dataset.turn = game.isOver ? game.winner ?? 0 : game.player;
   // On a phone your own gates stay under the board. Two players take turns there.
@@ -394,7 +397,8 @@ function showAll() {
   page("result").textContent = lastTry ? resultText() : "Pick a gate, then click a column.";
   showSide(1);
   showSide(2);
-  showInputs();
+  showInputs(slidColumn);
+  showSockets();
   showBoard();
   page("rematch").hidden = !game.isOver;
   page("rematch").textContent = againText();
@@ -414,7 +418,7 @@ function nextText() {
     return isYou(game.winner) ? `You win${what}!` : `${playerName(game.winner)} wins${what}!`;
   }
   if (game.isOver) return "The board is full. It's a draw.";
-  if (finishedRound) return "New gates and inputs";
+  if (before && lastTry.isRoundOver) return "New gates";
   const digit = digitOf(game.player);
   if (isComputerTurn()) return `The computer needs a ${digit}`;
   if (mode === "online" && !connected) return "Waiting for your friend";
@@ -431,7 +435,7 @@ function resultText() {
 // One player's name and gates. All six gates are always in the same place,
 // and the ones you don't have are dark.
 function showSide(player) {
-  const active = !game.isOver && !finishedRound && game.player === player;
+  const active = !game.isOver && !before && game.player === player;
   const side = page(`side-${player}`);
   side.classList.toggle("active", active);
   // A name can come from the other player, so it is never used as HTML.
@@ -441,7 +445,7 @@ function showSide(player) {
     `<span class="points" role="img" aria-label="${wins} of ${match.target} wins">${
       Array.from({ length: match.target }, (_, i) => `<i class="${i < wins ? "won" : ""}"></i>`).join("")}</span>`;
 
-  const gates = (finishedRound ?? game).hands[player];
+  const gates = (before ?? game).hands[player];
   side.querySelectorAll(".hand button").forEach((button, index) => {
     const place = gates.findIndex((gate) => gate.type === GATE_NAMES[index] && !gate.used);
     const isSelected = active && place === selected;
@@ -452,14 +456,23 @@ function showSide(player) {
   });
 }
 
-function showInputs() {
-  const { inputs, nextInputs } = finishedRound ?? game;
+let shownInputs = "";
+
+// Only drawn again when they change or slide, so that picking a gate does not cut off
+// the sliding.
+function showInputs(slidColumn) {
+  const { inputs, nextInputs } = before ?? game;
+  const key = [...inputs, ...nextInputs].join("");
+  if (key === shownInputs && slidColumn === null) return;
+  shownInputs = key;
+  page("inputs").innerHTML = inputsSvg(inputs, nextInputs, slidColumn);
+}
+
+function showSockets() {
   const gates = [];
   if (aim !== null) gates.push({ type: hand()[selected].type, column: aim });
-  // The last gate stays on its column until the inputs change.
-  const isOldRound = lastTry?.finishedRound && !finishedRound;
-  if (lastTry && !isOldRound) gates.push(lastTry);
-  page("inputs").innerHTML = inputsSvg(inputs, nextInputs, gates);
+  if (lastTry && (before || game.isOver)) gates.push(lastTry);
+  page("sockets").innerHTML = socketsSvg((before ?? game).inputs, gates);
 }
 
 function showBoard() {

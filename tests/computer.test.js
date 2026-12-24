@@ -47,6 +47,20 @@ for (const level of Object.keys(LEVELS)) {
   });
 }
 
+test("the computer sees which inputs move down", () => {
+  // Player 2 has three in column 0, and all gates are AND. Column 0 gives a 1
+  // now, but playing column 1 brings a 0 down next to it, and player 2 wins.
+  const game = gameWith([1, 0, 2, 0, 5, 0], { inputs: [1, 1, 1, 1, 1, 1, 1, 1], gates: ["AND", "AND", "AND"] });
+  game.nextInputs = [1, 0, 1, 1, 1, 1, 1, 1];
+  const after = structuredClone({ ...game, random: null });
+  after.random = game.random;
+  takeTurn(after, 0, 1);
+  after.hands[2].forEach((gate, place) => { gate.used = place > 0; });
+  const answer = searchBestMove(after, 1);
+  assert.deepEqual([after.inputs[1], answer.column], [0, 0]);
+  assert.notEqual(searchBestMove(game, 2).column, 1);
+});
+
 // A game after some random moves, where nobody has won.
 function randomGame(seed, turns) {
   const random = createRandom(seed);
@@ -97,9 +111,9 @@ test("a win that is there is always found", () => {
 
 test("the search leaves the game as it found it", () => {
   const game = randomGame(4, 5);
-  const before = structuredClone({ board: game.board, hands: game.hands });
+  const before = structuredClone({ ...game, random: null });
   searchBestMove(game, 4);
-  assert.deepEqual({ board: game.board, hands: game.hands }, before);
+  assert.deepEqual({ ...game, random: null }, before);
 });
 
 test("hard answers in under 1.5 seconds", () => {

@@ -29,11 +29,14 @@ export function dealHand(random) {
   return pick(random, Object.keys(GATES), HAND_SIZE).map((type) => ({ type, used: false }));
 }
 
-// Eight inputs in a random order. Always four 0s and four 1s, so neither
-// player gets the better inputs.
+// The eight inputs at the start, in a random order. Always four 0s and four
+// 1s, so neither player gets the better inputs.
 export function dealInputs(random) {
   return pick(random, [0, 0, 0, 0, 1, 1, 1, 1], 8);
 }
+
+// One new input, for the top row.
+export const dealInput = (random) => randomInt(random, 0, 1);
 
 // Column 0 uses inputs 0 and 1, column 1 uses inputs 1 and 2, and so on.
 export function inputsOfColumn(inputs, column) {

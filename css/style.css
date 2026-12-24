@@ -91,6 +91,13 @@ body.is-online { --bar: 2.9rem; }
 .bit-0 { stroke: var(--zero); }
 .input.next { opacity: 0.55; }
 #inputs text { fill: var(--soft); font-size: 20px; text-anchor: middle; }
+.top-part { position: relative; }
+#inputs { position: absolute; inset: 0; }
+/* From the top row (78 higher, 0.62 of the size) to the bottom row */
+.slide { animation: slide 0.45s cubic-bezier(0.3, 0, 0.2, 1) both; }
+@keyframes slide { from { transform: translateY(-78px) scale(0.62); } }
+.appear { animation: appear 0.3s 0.3s ease-out both; }
+@keyframes appear { from { transform: translateY(-45px) scale(0.3); opacity: 0; } }
 .socket { fill: none; stroke: var(--soft); stroke-width: 2.5; stroke-dasharray: 9 8; opacity: 0.7; }
 .wire { fill: none; stroke: #57447a; stroke-width: 3; }
 .wire-1 { stroke: var(--one); stroke-width: 5; }
@@ -229,5 +236,5 @@ dialog button.plain:hover { background: none; color: var(--one); }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .falling { animation: none; }
+  .falling, .slide, .appear { animation: none; }
 }

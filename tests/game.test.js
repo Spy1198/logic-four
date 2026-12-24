@@ -47,17 +47,26 @@ test("a gate can be used once, in any order", () => {
   assert.throws(() => takeTurn(game, 1, 2), /used/);
 });
 
-test("after 6 turns both players get new gates and the next inputs", () => {
+test("the two used inputs are replaced by the ones above them", () => {
   const game = createGame(7);
-  const { hands, inputs, nextInputs } = game;
-  for (const [turn, column] of [0, 1, 2, 4, 5].entries()) {
-    assert.equal(takeTurn(game, Math.floor(turn / 2), column).finishedRound, null);
-  }
-  assert.equal(game.inputs, inputs);
-  const last = takeTurn(game, 2, 6);
-  assert.deepEqual(last.finishedRound, { hands, inputs, nextInputs });
-  assert.equal(game.inputs, nextInputs);
-  assert.notEqual(game.nextInputs, nextInputs);
+  game.inputs = [0, 0, 1, 0, 0, 1, 1, 1];
+  game.nextInputs = [1, 1, 0, 1, 1, 0, 0, 0];
+  const result = takeTurn(game, 0, 0);
+  assert.deepEqual(game.inputs, [1, 1, 1, 0, 0, 1, 1, 1]);
+  assert.deepEqual(game.nextInputs.slice(2), [0, 1, 1, 0, 0, 0]);
+  assert.ok(game.nextInputs.every((input) => input === 0 || input === 1));
+  // The page still needs to show how it was.
+  assert.deepEqual(result.before.inputs, [0, 0, 1, 0, 0, 1, 1, 1]);
+  assert.deepEqual(result.before.nextInputs, [1, 1, 0, 1, 1, 0, 0, 0]);
+});
+
+test("after 6 turns both players get new gates", () => {
+  const game = createGame(7);
+  const { hands } = game;
+  const over = [0, 1, 2, 4, 5, 6].map((column, turn) =>
+    takeTurn(game, Math.floor(turn / 2), column).isRoundOver);
+  assert.deepEqual(over, [false, false, false, false, false, true]);
+  assert.notEqual(game.hands, hands);
   assert.ok([...game.hands[1], ...game.hands[2]].every((gate) => !gate.used));
 });
 

@@ -16,8 +16,9 @@ I built this project with the help of Claude Code.
 4. Four 1s in a row win for player 1 and four 0s win for player 2, whoever
    dropped the last disc.
 
-Each gate works once. After 6 turns, both players get 3 new gates and the next
-row of inputs moves down. You choose the time for a turn (5 to 60
+After every turn, the two used inputs are replaced by the two above them, and two
+new ones come in at the top. Each gate works once. After 6 turns, both players
+get 3 new gates. You choose the time for a turn (5 to 60
 seconds, or no limit) and the length of the match (1 game, or first to 2, 3 or 5).
 
 You can play against the computer, with two players on one screen, or with a
@@ -68,8 +69,9 @@ Alpha-beta pruning skips moves that cannot change the answer. If one reply
 already makes a move worse than a move it has found before, there is no need to
 look at the other replies. The result is the same, with much less work.
 
-The computer only knows the gates of this round, like you. For later turns it
-expects that both players can drop their own disc anywhere.
+The computer sees the same as you: the gates of this round and the two rows of
+inputs. For gates and inputs that nobody knows yet, it expects that both players
+can drop their own disc.
 
 The easy level looks 2 turns ahead and plays 30% of its moves at random. Medium
 looks 3 turns ahead with 10% random moves. Hard looks 5 turns ahead and never
@@ -91,9 +93,8 @@ To run your own server, change the addresses in `server/worker.js` and
 
 ## Limits
 
-- Starting helps: between equal computer players, the first player won 62% to 75%
+- Starting helps: between equal computer players, the first player won 61% to 79%
   of the games. So the players take turns starting when you play again.
-- The computer does not look at the next row of inputs, although you can see it.
 - In an online game each browser runs its own clock for its own turns. If a
   phone puts the page to sleep, that player's time does not run out.
 

@@ -3,7 +3,7 @@
 // This file never touches the page.
 
 import { canDrop, createBoard, drop, findWin, isFull } from "./board.js";
-import { GATES, dealHand, dealInputs, inputsOfColumn } from "./gates.js";
+import { GATES, dealHand, dealInput, dealInputs, inputsOfColumn } from "./gates.js";
 import { createRandom } from "./random.js";
 
 // starter: the player who moves first. In a local game that is player 1.
@@ -13,7 +13,7 @@ export function createGame(seed, starter = 1) {
     random,
     board: createBoard(),
     inputs: dealInputs(random), // the 8 inputs above the board
-    nextInputs: dealInputs(random), // the inputs of the next round
+    nextInputs: dealInputs(random), // the row above them, which moves down
     hands: { 1: dealHand(random), 2: dealHand(random) },
     player: starter, // whose turn it is: 1 or 2
     turn: 0, // how many turns have been played
@@ -41,12 +41,14 @@ export function ownerOf(type, inputs, column) {
 // One full turn. place: which of the 3 gates in the hand, 0 to 2.
 // Returns what happened, so it can be shown.
 export function takeTurn(game, place, column) {
-  const { player, inputs, nextInputs, hands } = game;
+  const { player, hands } = game;
   const gate = hands[player][place];
   if (game.isOver) throw new Error("The game is over");
   if (!canDrop(game.board, column)) throw new Error(`Column ${column} is full`);
   if (gate.used) throw new Error(`Gate ${place} was already used`);
 
+  const inputs = [...game.inputs];
+  const nextInputs = [...game.nextInputs];
   gate.used = true;
   const owner = ownerOf(gate.type, inputs, column);
   const row = drop(game.board, column, owner);
@@ -56,14 +58,16 @@ export function takeTurn(game, place, column) {
   game.turn++;
   if (!game.isOver) game.player = otherPlayer(player);
 
-  // When all 6 gates are used, both players get new gates and the next
-  // inputs move down.
   const isRoundOver = !game.isOver && [...hands[1], ...hands[2]].every((other) => other.used);
-  if (isRoundOver) {
-    game.inputs = nextInputs;
-    game.nextInputs = dealInputs(game.random);
-    game.hands = { 1: dealHand(game.random), 2: dealHand(game.random) };
+  if (!game.isOver) {
+    // The two used inputs are replaced by the ones above them, and two new
+    // ones come in at the top.
+    for (const index of [column, column + 1]) {
+      game.inputs[index] = nextInputs[index];
+      game.nextInputs[index] = dealInput(game.random);
+    }
   }
+  if (isRoundOver) game.hands = { 1: dealHand(game.random), 2: dealHand(game.random) };
 
   return {
     player, // whose turn it was
@@ -73,7 +77,7 @@ export function takeTurn(game, place, column) {
     row,
     inputs: inputsOfColumn(inputs, column),
     output: digitOf(owner),
-    // The round this turn belonged to, if it was the last turn of it.
-    finishedRound: isRoundOver ? { inputs, nextInputs, hands } : null,
+    isRoundOver, // true if both players got new gates
+    before: { inputs, nextInputs, hands }, // how it looked during this turn
   };
 }

@@ -53,16 +53,33 @@ const SOCKET_Y = 214;
 const SOCKET_SIZE = 40;
 const TOP_HEIGHT = 262;
 
-function inputShape(bit, x, y, scale, className) {
-  return `<g class="${className} bit-${bit}" transform="translate(${x} ${y}) scale(${scale})">
+function inputShape(bit, x, y, scale, name, animation) {
+  return `<g class="${name} bit-${bit}" transform="translate(${x} ${y}) scale(${scale})"><g class="${animation}">
     <rect x="-${INPUT_SIZE}" y="-${INPUT_SIZE}" width="${2 * INPUT_SIZE}" height="${2 * INPUT_SIZE}" rx="9"/>
-    <path transform="scale(0.8)" d="${DISC_DIGITS[bit === 1 ? 1 : 2]}"/></g>`;
+    <path transform="scale(0.8)" d="${DISC_DIGITS[bit === 1 ? 1 : 2]}"/></g></g>`;
 }
 
-// Everything above the board: the inputs, and a socket for a gate on every
-// column. gates: a list of { type, column, output }. While a gate is only
-// held over a column, its output is undefined and is not given away.
-export function inputsSvg(inputs, nextInputs, gates) {
+const topSvg = (label, content) =>
+  `<svg viewBox="-${EDGE} 0 ${COLUMNS * CELL + 2 * EDGE} ${TOP_HEIGHT}" ${label}>${content}</svg>`;
+
+// The two rows of inputs. slidColumn: the inputs of this column just moved
+// down, and the ones above them are new. null if nothing moved.
+export function inputsSvg(inputs, nextInputs, slidColumn = null) {
+  const row = (bits, y, scale, name, animation) => bits.map((bit, index) => {
+    const hasMoved = slidColumn !== null && (index === slidColumn || index === slidColumn + 1);
+    return inputShape(bit, index * CELL, y, scale, name, hasMoved ? animation : "");
+  }).join("");
+  const label = `role="img" aria-label="Inputs from left to right: ${inputs.join(", ")}. Next inputs: ${nextInputs.join(", ")}."`;
+  return topSvg(label, `
+    ${row(nextInputs, NEXT_Y, 0.62, "input next", "appear")}
+    ${row(inputs, INPUT_Y, 1, "input", "slide")}
+    <text x="50" y="${NEXT_Y + 7}">next</text>`);
+}
+
+// The wires, and a socket for a gate on every column. gates: a list of
+// { type, column, output }. While a gate is only held over a column, its
+// output is undefined and is not given away.
+export function socketsSvg(inputs, gates) {
   let wires = "";
   let sockets = "";
   for (let column = 0; column < COLUMNS; column++) {
@@ -83,14 +100,7 @@ export function inputsSvg(inputs, nextInputs, gates) {
       sockets += `<circle class="socket" cx="${x}" cy="${SOCKET_Y}" r="${SOCKET_SIZE - 4}"/>`;
     }
   }
-  const row = (bits, y, scale, className) =>
-    bits.map((bit, index) => inputShape(bit, index * CELL, y, scale, className)).join("");
-  return `<svg viewBox="-${EDGE} 0 ${COLUMNS * CELL + 2 * EDGE} ${TOP_HEIGHT}" role="img"
-      aria-label="Inputs from left to right: ${inputs.join(", ")}. Next inputs: ${nextInputs.join(", ")}.">
-    ${wires}${sockets}
-    ${row(nextInputs, NEXT_Y, 0.62, "input next")}
-    ${row(inputs, INPUT_Y, 1, "input")}
-    <text x="50" y="${NEXT_Y + 7}">next</text></svg>`;
+  return topSvg('aria-hidden="true"', wires + sockets);
 }
 
 // ---------- Discs and board ----------

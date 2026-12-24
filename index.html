@@ -39,7 +39,7 @@
       </div>
       <div id="clock" hidden><div class="time-bar"></div><span id="seconds"></span></div>
       <div class="board-box">
-        <div id="inputs"></div>
+        <div class="top-part"><div id="sockets"></div><div id="inputs"></div></div>
         <div id="board"></div>
         <div id="columns"></div>
         <button type="button" id="rematch" hidden></button>
@@ -115,8 +115,9 @@
         <li>The answer is the disc that falls. Player 1 needs a 1, player 2 needs a 0. A wrong gate drops your opponent's disc.</li>
         <li>Four in a row wins: across, up or diagonal.</li>
       </ol>
-      <p>Each gate works once. When both players have used all 3, you both get new gates and the
-        small row of inputs moves down. If the time runs out, your selected gate goes on a random column.</p>
+      <p>After every turn, the two inputs that were used are replaced by the two above them, and two new
+        ones come in at the top.</p>
+      <p>Each gate works once. When both players have used all 3, you both get new gates. If the time runs out, your selected gate goes on a random column.</p>
       <p>In an online game, the player who creates the room picks the time and the length of the match.</p>
       <p><a href="gates.html" target="_blank">See what every gate does</a> (opens a new tab)</p>
       <h3>Keyboard</h3>
