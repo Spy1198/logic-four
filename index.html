@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Logic Four</title>
+  <meta name="description" content="Four in a row, where a logic circuit decides if your disc falls.">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="css/style.css">
+  <script type="module" src="js/main.js"></script>
+</head>
+<body>
+  <header class="top">
+    <h1>Logic Four</h1>
+    <p id="mode-name"></p>
+    <nav>
+      <button type="button" id="new-game-button">New game</button>
+    </nav>
+  </header>
+
+  <main class="game">
+    <section class="breadboard" aria-label="Board">
+      <div class="channels" id="channels"></div>
+      <div class="columns" id="columns" role="group" aria-label="Pick a column"></div>
+      <div class="board" id="board"></div>
+    </section>
+
+    <section class="scope" aria-label="Circuit">
+      <div class="screen">
+        <p class="screen-title" id="screen-title"></p>
+        <div class="screen-circuit" id="circuit"></div>
+        <p class="screen-message" id="message" role="status"></p>
+      </div>
+      <div class="controls">
+        <div class="switches" id="switches" role="group" aria-label="Circuit inputs"></div>
+        <button type="button" class="drop" id="main-button"></button>
+      </div>
+    </section>
+  </main>
+
+  <dialog id="new-game" aria-labelledby="new-game-title">
+    <form method="dialog">
+      <h2 id="new-game-title">Start a game</h2>
+      <p>Get four in a row. Your disc only falls if the column's circuit outputs 1.</p>
+      <div class="mode-choices">
+        <button value="easy">Computer, easy</button>
+        <button value="medium">Computer, medium</button>
+        <button value="hard">Computer, hard</button>
+        <button value="two">Two players, one screen</button>
+      </div>
+      <button class="plain" value="">Cancel</button>
+    </form>
+  </dialog>
+</body>
+</html>
