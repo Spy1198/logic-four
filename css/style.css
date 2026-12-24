@@ -386,3 +386,9 @@ dialog a { color: var(--rail-blue); }
 @media (prefers-reduced-motion: reduce) {
   .falling { animation: none; }
 }
+
+/* Very small phones: keep the title and the buttons on one line. */
+@media (max-width: 380px) {
+  #logo { display: none; }
+  .top h1 { font-size: 1.05rem; }
+}
