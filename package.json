@@ -1,7 +1,7 @@
 {
   "name": "logic-four",
   "version": "1.0.0",
-  "description": "Four in a row, where a logic circuit decides if your disc falls.",
+  "description": "Four in a row, where a logic gate decides which disc falls.",
   "private": true,
   "license": "MIT",
   "type": "module",

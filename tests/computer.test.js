@@ -1,94 +1,113 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createBoard, drop } from "../js/board.js";
-import { evaluate, generateCircuit } from "../js/circuits.js";
-import { createGame, digitOf, otherPlayer, takeTurn } from "../js/game.js";
-import { LEVELS, chooseColumn, chooseInputs, searchBestMove } from "../js/computer.js";
+import { canDrop, drop, findWin } from "../js/board.js";
+import { LEVELS, chooseMove, searchBestMove } from "../js/computer.js";
+import { createGame, ownerOf, takeTurn } from "../js/game.js";
 import { createRandom, randomInt } from "../js/random.js";
 
-// Drops discs in turn: player 1 first, then player 2, and so on.
-function boardAfter(columns) {
-  const board = createBoard();
-  columns.forEach((column, turn) => drop(board, column, 1 + (turn % 2)));
-  return board;
+// A game with these discs already on the board. columns[i] is played by
+// player 1, 2, 1, 2 and so on. All inputs and gates can be set.
+function gameWith(columns, { inputs, gates, player = 1 }) {
+  const game = createGame(1);
+  columns.forEach((column, turn) => drop(game.board, column, 1 + (turn % 2)));
+  game.inputs = inputs;
+  game.player = player;
+  for (const side of [1, 2]) game.hands[side] = gates.map((type) => ({ type, used: false }));
+  return game;
 }
+const best = (game, level) => searchBestMove(game, LEVELS[level].depth);
+const ownerOfMove = (game, { place, column }) =>
+  ownerOf(game.hands[game.player][place].type, game.inputs, column);
 
 for (const level of Object.keys(LEVELS)) {
-  test(`${level} takes a win in one move`, () => {
-    // Upright: player 1 has three in column 0.
-    assert.equal(chooseColumn(boardAfter([0, 1, 0, 1, 0, 2]), 1, level), 0);
-    // Flat: player 1 has columns 0, 1 and 2 on the bottom row.
-    assert.equal(chooseColumn(boardAfter([0, 0, 1, 1, 2, 2]), 1, level), 3);
+  test(`${level} takes a win with the one gate that gives its digit`, () => {
+    // Player 1 has three in column 0, where both inputs are 1.
+    const game = gameWith([0, 1, 0, 1, 0, 2],
+      { inputs: [1, 1, 0, 0, 1, 0, 1, 0], gates: ["NAND", "AND", "XOR"] });
+    const move = best(game, level);
+    assert.deepEqual([move.place, move.column], [1, 0]);
   });
 
-  test(`${level} blocks a loss in one move`, () => {
-    assert.equal(chooseColumn(boardAfter([0, 1, 0, 1, 0]), 2, level), 0);
-    assert.equal(chooseColumn(boardAfter([0, 0, 1, 1, 2]), 2, level), 3);
+  test(`${level} blocks a loss, and never drops the losing disc itself`, () => {
+    // Player 1 has three in column 0. Player 2 needs a 0 there.
+    const game = gameWith([0, 1, 0, 1, 0],
+      { inputs: [1, 0, 0, 1, 1, 0, 1, 0], gates: ["OR", "XOR", "AND"], player: 2 });
+    const move = best(game, level);
+    assert.deepEqual([move.place, move.column], [2, 0]);
   });
 
-  test(`${level} prefers its own win to a block`, () => {
-    // Both players have three in a column. Player 1 is to move.
-    assert.equal(chooseColumn(boardAfter([5, 1, 5, 1, 5, 1]), 1, level), 5);
-  });
-
-  test(`${level} aims for its own digit and misses as often as its setting says`, () => {
-    const random = createRandom(11);
-    const circuit = generateCircuit(random, "centre");
-    for (const player of [1, 2]) {
-      let mistakes = 0;
-      for (let i = 0; i < 5000; i++) {
-        const inputs = chooseInputs(circuit, player, level, random);
-        if (evaluate(circuit, inputs) !== digitOf(player)) mistakes++;
+  test(`${level} plays only allowed moves until the end`, () => {
+    for (let seed = 1; seed <= 5; seed++) {
+      const game = createGame(seed);
+      while (!game.isOver) {
+        const { place, column } = chooseMove(game, level);
+        takeTurn(game, place, column); // throws if it is not allowed
       }
-      assert.ok(Math.abs(mistakes / 5000 - LEVELS[level].mistakeRate) < 0.03);
     }
   });
+}
+
+// A game after some random moves, where nobody has won.
+function randomGame(seed, turns) {
+  const random = createRandom(seed);
+  const game = createGame(seed);
+  while (game.turn < turns && !game.isOver) {
+    const place = randomInt(random, 0, 2);
+    const column = randomInt(random, 0, 6);
+    if (game.hands[game.player][place].used || !canDrop(game.board, column)) continue;
+    takeTurn(game, place, column);
+  }
+  return game;
 }
 
 test("alpha-beta picks the same move as plain minimax, with fewer positions", () => {
-  const random = createRandom(99);
-  for (let i = 0; i < 25; i++) {
-    const board = createBoard();
-    for (let turn = 0; turn < 10; turn++) {
-      const column = randomInt(random, 0, 6);
-      if (board[column].length < 6) drop(board, column, 1 + (turn % 2));
-    }
-    const plain = searchBestMove(board, 1, 4, false);
-    const pruned = searchBestMove(board, 1, 4, true);
-    assert.equal(pruned.column, plain.column);
-    assert.equal(pruned.score, plain.score);
+  for (let seed = 1; seed <= 20; seed++) {
+    const game = randomGame(seed, seed % 8);
+    if (game.isOver) continue;
+    const plain = searchBestMove(game, 3, false);
+    const pruned = searchBestMove(game, 3, true);
+    assert.deepEqual([pruned.place, pruned.column, pruned.score], [plain.place, plain.column, plain.score]);
     assert.ok(pruned.positions < plain.positions);
   }
 });
 
-test("neither digit has an advantage: swapping who starts mirrors the game", () => {
-  function playEasyGame(seed, starter) {
-    const game = createGame(seed, starter);
-    while (!game.isOver) {
-      const column = chooseColumn(game.board, game.player, "easy");
-      const circuit = game.circuits[column];
-      takeTurn(game, column, chooseInputs(circuit, game.player, "easy", game.random));
-    }
-    return game;
+test("a win that is there is always found", () => {
+  let wins = 0;
+  for (let seed = 1; seed <= 300; seed++) {
+    const game = randomGame(seed, 14);
+    if (game.isOver) continue;
+    const canWin = [0, 1, 2].some((place) => !game.hands[game.player][place].used &&
+      [0, 1, 2, 3, 4, 5, 6].some((column) => {
+        if (!canDrop(game.board, column)) return false;
+        const owner = ownerOfMove(game, { place, column });
+        drop(game.board, column, owner);
+        const isWin = owner === game.player && findWin(game.board, column) !== null;
+        game.board[column].pop();
+        return isWin;
+      }));
+    if (!canWin) continue;
+    wins++;
+    const { player } = game;
+    const { place, column } = best(game, "medium");
+    takeTurn(game, place, column);
+    assert.equal(game.winner, player);
   }
-  for (let seed = 1; seed <= 20; seed++) {
-    const first = playEasyGame(seed, 1);
-    const second = playEasyGame(seed, 2);
-    assert.deepEqual(second.board, first.board.map((discs) => discs.map(otherPlayer)));
-  }
+  assert.ok(wins > 20);
 });
 
-test("the search leaves the board as it found it", () => {
-  const board = boardAfter([3, 3, 2, 4]);
-  const before = structuredClone(board);
-  searchBestMove(board, 1, 5);
-  assert.deepEqual(board, before);
+test("the search leaves the game as it found it", () => {
+  const game = randomGame(4, 5);
+  const before = structuredClone({ board: game.board, hands: game.hands });
+  searchBestMove(game, 4);
+  assert.deepEqual({ board: game.board, hands: game.hands }, before);
 });
 
-test("hard answers in under 1 second", () => {
-  for (const moves of [[], [3], [3, 3, 2, 4], [3, 3, 3, 2, 4, 2, 1, 5]]) {
-    const start = performance.now();
-    chooseColumn(boardAfter(moves), 1 + (moves.length % 2), "hard");
-    assert.ok(performance.now() - start < 1000);
+test("hard answers in under 1.5 seconds", () => {
+  for (let seed = 1; seed <= 12; seed++) {
+    const game = randomGame(seed, seed);
+    if (game.isOver) continue;
+    const begin = performance.now();
+    chooseMove(game, "hard");
+    assert.ok(performance.now() - begin < 1500);
   }
 });

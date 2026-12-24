@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Logic Four</title>
-  <meta name="description" content="Four in a row, where a logic circuit decides if your disc falls.">
+  <meta name="description" content="Four in a row, where a logic gate decides whose disc falls.">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="css/style.css">
   <script defer src="vendor/peerjs/peerjs.min.js"></script>
@@ -13,7 +13,6 @@
 <body>
   <header class="top">
     <h1>Logic Four<span id="logo"></span></h1>
-    <p id="mode-name"></p>
     <nav>
       <button type="button" id="new-game-button">New game</button>
       <button type="button" id="help-button">How to play</button>
@@ -23,32 +22,33 @@
   <p class="online-bar" id="online-bar" role="status" hidden></p>
 
   <main class="game">
-    <section class="breadboard" aria-label="Board">
-      <div class="channels" id="channels"></div>
-      <div class="columns" id="columns" role="group" aria-label="Pick a column"></div>
-      <div class="board" id="board"></div>
+    <section class="side" id="side-1" aria-label="Gates of player 1">
+      <p class="name"></p>
+      <div class="hand"></div>
     </section>
-
-    <section class="scope" aria-label="Circuit">
-      <div class="screen">
-        <div class="screen-top">
-          <p class="screen-title" id="screen-title"></p>
-          <p class="target" id="target"></p>
-        </div>
-        <div class="screen-circuit" id="circuit"></div>
-        <p class="screen-message" id="message" role="status"></p>
+    <section class="middle" aria-label="Board">
+      <div class="says" role="status">
+        <p id="message"></p>
+        <p id="result"></p>
       </div>
-      <div class="controls">
-        <div class="switches" id="switches" role="group" aria-label="Circuit inputs"></div>
-        <button type="button" class="drop" id="main-button"></button>
+      <div id="clock" hidden></div>
+      <div class="board-box">
+        <div id="inputs"></div>
+        <div id="board"></div>
+        <div id="columns"></div>
+        <button type="button" id="rematch" hidden></button>
       </div>
+    </section>
+    <section class="side" id="side-2" aria-label="Gates of player 2">
+      <p class="name"></p>
+      <div class="hand"></div>
     </section>
   </main>
 
   <dialog id="new-game" aria-labelledby="new-game-title">
     <form method="dialog">
       <h2 id="new-game-title">Start a game</h2>
-      <p>One player is 1, the other is 0. The disc that falls is whatever the circuit outputs.</p>
+      <p>One player is 1, the other is 0. Your gate decides which disc falls.</p>
       <div class="mode-choices">
         <button value="easy">Computer, easy</button>
         <button value="medium">Computer, medium</button>
@@ -56,6 +56,7 @@
         <button value="two">Two players, one screen</button>
         <button value="online">Play a friend online</button>
       </div>
+      <label class="check"><input type="checkbox" id="timer-box" checked> 20 seconds for each turn</label>
       <button class="plain" value="">Cancel</button>
     </form>
   </dialog>
@@ -90,20 +91,18 @@
     <form method="dialog">
       <h2 id="help-title">How to play</h2>
       <ol>
-        <li>Pick a column. Its circuit appears on the screen.</li>
-        <li>Set its inputs so that the output is your digit. Player 1 needs a 1, player 2 needs a 0.</li>
-        <li>Press Drop. The output is the disc that falls, so a wrong answer drops your opponent's disc.</li>
-        <li>Four 1s in a row win for player 1, four 0s for player 2: across, up or diagonal.
-          It does not matter who dropped the last disc.</li>
+        <li>Above every column are two inputs, each a 0 or a 1.</li>
+        <li>Pick one of your 3 gates and click a column. The gate combines the two inputs.</li>
+        <li>The answer is the disc that falls. Player 1 needs a 1, player 2 needs a 0. A wrong gate drops your opponent's disc.</li>
+        <li>Four in a row wins: across, up or diagonal.</li>
       </ol>
-      <p>After Drop, a thick solid wire carries a 1 and a thin dashed wire carries a 0.
-        If you were wrong, you also see a setting that works. The column then gets a new circuit. The centre column has the hardest ones.</p>
-      <p><a href="gates.html" target="_blank">See every gate and its truth table</a> (opens a new tab)</p>
+      <p>Each gate works once. When both players have used all 3, you both get new gates and the
+        small row of inputs moves down. If the time runs out, your selected gate goes on a random column.</p>
+      <p><a href="gates.html" target="_blank">See what every gate does</a> (opens a new tab)</p>
       <h3>Keyboard</h3>
       <dl class="keys">
-        <dt>1 to 7, or arrows</dt><dd>pick a column</dd>
-        <dt>A B C D</dt><dd>flip an input</dd>
-        <dt>Enter</dt><dd>Drop or Continue</dd>
+        <dt>G</dt><dd>next gate</dd>
+        <dt>1 to 7</dt><dd>play in a column</dd>
       </dl>
       <button>Close</button>
     </form>

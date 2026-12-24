@@ -1,18 +1,14 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { settingsFor } from "../js/circuits.js";
 import { createGame, takeTurn } from "../js/game.js";
-
-// Plays a column so that the circuit outputs the wanted digit.
-const play = (game, column, digit) =>
-  takeTurn(game, column, settingsFor(game.circuits[column], digit)[0]);
+import { playDigit as play } from "./helpers.js";
 
 test("the output is the disc, whoever's turn it is", () => {
   const game = createGame(1);
-  assert.equal(play(game, 3, 1).success, true); // player 1 drops a 1
-  assert.equal(play(game, 3, 0).success, true); // player 2 drops a 0
-  assert.equal(play(game, 3, 0).success, false); // player 1 drops a 0
-  assert.equal(play(game, 3, 1).success, false); // player 2 drops a 1
+  assert.equal(play(game, 3, 1).owner, 1); // player 1 drops a 1
+  assert.equal(play(game, 3, 0).owner, 2); // player 2 drops a 0
+  assert.equal(play(game, 3, 0).owner, 2); // player 1 drops a 0
+  assert.equal(play(game, 3, 1).owner, 1); // player 2 drops a 1
   assert.deepEqual(game.board[3], [1, 2, 2, 1]);
 });
 
@@ -31,19 +27,38 @@ test("the result says what happened", () => {
   assert.equal(result.owner, 2);
   assert.equal(result.output, 0);
   assert.equal(result.row, 0);
-  assert.equal(result.wires.at(-1), 0);
 });
 
-test("the played column gets a new circuit, the others keep theirs", () => {
-  for (const digit of [0, 1]) {
-    const game = createGame(7);
-    const before = [...game.circuits];
-    play(game, 2, digit);
-    game.circuits.forEach((circuit, column) => {
-      if (column === 2) assert.notEqual(circuit, before[column]);
-      else assert.equal(circuit, before[column]);
-    });
+test("the gate combines the two inputs above its column", () => {
+  const game = createGame(7);
+  game.inputs = [0, 1, 1, 0, 0, 1, 0, 1];
+  game.hands[1][2].type = "XOR";
+  game.hands[2][0].type = "AND";
+  const first = takeTurn(game, 2, 4); // 0 XOR 1
+  assert.deepEqual([first.type, first.inputs, first.output], ["XOR", [0, 1], 1]);
+  const second = takeTurn(game, 0, 1); // 1 AND 1
+  assert.deepEqual([second.type, second.inputs, second.output], ["AND", [1, 1], 1]);
+});
+
+test("a gate can be used once, in any order", () => {
+  const game = createGame(7);
+  takeTurn(game, 1, 0);
+  takeTurn(game, 0, 1);
+  assert.throws(() => takeTurn(game, 1, 2), /used/);
+});
+
+test("after 6 turns both players get new gates and the next inputs", () => {
+  const game = createGame(7);
+  const { hands, inputs, nextInputs } = game;
+  for (const [turn, column] of [0, 1, 2, 4, 5].entries()) {
+    assert.equal(takeTurn(game, Math.floor(turn / 2), column).finishedRound, null);
   }
+  assert.equal(game.inputs, inputs);
+  const last = takeTurn(game, 2, 6);
+  assert.deepEqual(last.finishedRound, { hands, inputs, nextInputs });
+  assert.equal(game.inputs, nextInputs);
+  assert.notEqual(game.nextInputs, nextInputs);
+  assert.ok([...game.hands[1], ...game.hands[2]].every((gate) => !gate.used));
 });
 
 test("four 1s in a row win for player 1", () => {

@@ -1,10 +1,10 @@
-// One game: the board, the seven circuits and whose turn it is.
-// Player 1 plays the digit 1 and player 2 plays the digit 0.
+// One game: the board, the inputs, the gates of both players and whose turn
+// it is. Player 1 plays the digit 1 and player 2 plays the digit 0.
 // This file never touches the page.
 
-import { createRandom } from "./random.js";
-import { COLUMN_DIFFICULTY, evaluateWires, generateCircuit } from "./circuits.js";
 import { canDrop, createBoard, drop, findWin, isFull } from "./board.js";
+import { GATES, dealHand, dealInputs, inputsOfColumn } from "./gates.js";
+import { createRandom } from "./random.js";
 
 // starter: the player who moves first. In a local game that is player 1.
 export function createGame(seed, starter = 1) {
@@ -12,7 +12,9 @@ export function createGame(seed, starter = 1) {
   return {
     random,
     board: createBoard(),
-    circuits: COLUMN_DIFFICULTY.map((level) => generateCircuit(random, level)),
+    inputs: dealInputs(random), // the 8 inputs above the board
+    nextInputs: dealInputs(random), // the inputs of the next round
+    hands: { 1: dealHand(random), 2: dealHand(random) },
     player: starter, // whose turn it is: 1 or 2
     turn: 0, // how many turns have been played
     winner: null, // 1 or 2 when somebody has won
@@ -30,33 +32,48 @@ export function digitOf(player) {
   return player === 1 ? 1 : 0;
 }
 
-// One full turn. The output of the circuit IS the disc that falls: a 1 is a
-// disc for player 1 and a 0 is a disc for player 2, whoever's turn it is.
+// Whose disc falls if this gate is put on this column: the output of the
+// gate IS the disc, whoever's turn it is.
+export function ownerOf(type, inputs, column) {
+  return GATES[type](...inputsOfColumn(inputs, column)) === 1 ? 1 : 2;
+}
+
+// One full turn. place: which of the 3 gates in the hand, 0 to 2.
 // Returns what happened, so it can be shown.
-export function takeTurn(game, column, inputs) {
+export function takeTurn(game, place, column) {
+  const { player, inputs, nextInputs, hands } = game;
+  const gate = hands[player][place];
   if (game.isOver) throw new Error("The game is over");
   if (!canDrop(game.board, column)) throw new Error(`Column ${column} is full`);
+  if (gate.used) throw new Error(`Gate ${place} was already used`);
 
-  const player = game.player;
-  const circuit = game.circuits[column];
-  const wires = evaluateWires(circuit, inputs);
-  const output = wires.at(-1);
-
-  const owner = output === digitOf(player) ? player : otherPlayer(player);
+  gate.used = true;
+  const owner = ownerOf(gate.type, inputs, column);
   const row = drop(game.board, column, owner);
   game.winningCells = findWin(game.board, column);
   if (game.winningCells) game.winner = owner;
   game.isOver = game.winner !== null || isFull(game.board);
-
-  // The column gets a new circuit after every turn.
-  game.circuits[column] = generateCircuit(game.random, COLUMN_DIFFICULTY[column]);
   game.turn++;
   if (!game.isOver) game.player = otherPlayer(player);
 
+  // When all 6 gates are used, both players get new gates and the next
+  // inputs move down.
+  const isRoundOver = !game.isOver && [...hands[1], ...hands[2]].every((other) => other.used);
+  if (isRoundOver) {
+    game.inputs = nextInputs;
+    game.nextInputs = dealInputs(game.random);
+    game.hands = { 1: dealHand(game.random), 2: dealHand(game.random) };
+  }
+
   return {
-    player, // who pressed Drop
+    player, // whose turn it was
     owner, // whose disc fell
-    success: owner === player,
-    column, row, circuit, inputs: [...inputs], wires, output,
+    type: gate.type,
+    column,
+    row,
+    inputs: inputsOfColumn(inputs, column),
+    output: digitOf(owner),
+    // The round this turn belonged to, if it was the last turn of it.
+    finishedRound: isRoundOver ? { inputs, nextInputs, hands } : null,
   };
 }

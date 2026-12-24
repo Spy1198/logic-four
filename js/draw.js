@@ -1,20 +1,19 @@
-// Drawing: turns circuits, gates, discs and the board into SVG text.
+// Drawing: turns gates, discs and the board into SVG text.
 // Nothing here changes the game. Each function takes data, returns a string.
 
 import { COLUMNS, ROWS } from "./board.js";
 import { digitOf } from "./game.js";
 
-export const INPUT_NAMES = ["A", "B", "C", "D"];
+const CELL = 100; // the size of one board cell
 
 // ---------- Gates ----------
 
-// Each shape starts at x = 0 and is centred on y = 0.
-// tip: where the shape ends on the right. port: where input wires touch it.
+// Each shape starts at x = 0 and is centred on y = 0. It points right.
+// tip: where the shape ends. port: where the input wires touch it.
 const AND_SHAPE = { path: "M0,-20 H22 A20,20 0 0 1 22,20 H0 Z", tip: 42, port: 0 };
 const OR_SHAPE = { path: "M0,-20 Q10,0 0,20 Q28,20 44,0 Q28,-20 0,-20 Z", tip: 44, port: 4 };
 // XOR is OR with a second curve in front of it.
 const XOR_SHAPE = { path: OR_SHAPE.path + " M-7,-20 Q3,0 -7,20", tip: 44, port: -3 };
-const NOT_SHAPE = { path: "M4,-15 L32,0 L4,15 Z", tip: 32, port: 4 };
 
 // A bubble on the tip means "the opposite", so NAND is AND with a bubble.
 const GATE_SHAPES = {
@@ -24,161 +23,77 @@ const GATE_SHAPES = {
   NOR: { ...OR_SHAPE, bubble: true },
   XOR: { ...XOR_SHAPE, bubble: false },
   XNOR: { ...XOR_SHAPE, bubble: true },
-  NOT: { ...NOT_SHAPE, bubble: true },
 };
 const BUBBLE_SIZE = 8;
 
-function gateEnd(type) {
-  const shape = GATE_SHAPES[type];
-  return shape.tip + (shape.bubble ? BUBBLE_SIZE : 0);
+function gateShape(type) {
+  const { path, tip, bubble } = GATE_SHAPES[type];
+  const circle = bubble ? `<circle cx="${tip + BUBBLE_SIZE / 2}" cy="0" r="${BUBBLE_SIZE / 2}"/>` : "";
+  return `<path d="${path}"/>${circle}`;
 }
 
-function gateSvg(type, x, y) {
-  const shape = GATE_SHAPES[type];
-  const bubble = shape.bubble
-    ? `<circle cx="${shape.tip + BUBBLE_SIZE / 2}" cy="0" r="${BUBBLE_SIZE / 2}"/>`
-    : "";
-  return `<g class="gate" transform="translate(${x} ${y})">
-    <path d="${shape.path}"/>${bubble}
-    <text x="22" y="${type === "NOT" ? -20 : -26}">${type}</text>
-  </g>`;
+// One gate with short wires, for the gate list of a player.
+export function gateSvg(type) {
+  const { tip, port, bubble } = GATE_SHAPES[type];
+  const end = tip + (bubble ? BUBBLE_SIZE : 0);
+  return `<svg class="gate" viewBox="-20 -24 88 48" aria-hidden="true">
+    <path class="wire" d="M-19,-10 H${port} M-19,10 H${port} M${end},0 H67"/>
+    <g class="gate-shape">${gateShape(type)}</g></svg>`;
 }
 
-// ---------- Circuits ----------
+// ---------- Inputs and sockets ----------
 
-const ROW_HEIGHT = 56; // between two inputs
-const TOP = 44; // y of input A
-const INPUT_END = 52; // right side of the input boxes
-const FIRST_GATE = 88; // x of the gates in stage 1
-const STAGE_WIDTH = 92; // between two stages of gates
+// Room left and right of the board for the first and the last input.
+const EDGE = 34;
+const NEXT_Y = 26;
+const INPUT_Y = 104;
+const INPUT_SIZE = 27; // half of the side
+const TURN_Y = 146; // where the wires turn to the columns
+const SOCKET_Y = 214;
+const SOCKET_SIZE = 40;
+const TOP_HEIGHT = 262;
 
-// Decides where every wire starts. Inputs are stage 0. A gate goes one stage
-// after its latest input, at the average height of its inputs.
-function layoutWires(circuit) {
-  const places = [];
-  for (let i = 0; i < circuit.inputCount; i++) {
-    places.push({ stage: 0, endX: INPUT_END, y: TOP + i * ROW_HEIGHT });
-  }
-  for (const gate of circuit.gates) {
-    const sources = gate.from.map((wire) => places[wire]);
-    const stage = 1 + Math.max(...sources.map((source) => source.stage));
-    const x = FIRST_GATE + (stage - 1) * STAGE_WIDTH;
-    const y = sources.reduce((sum, source) => sum + source.y, 0) / sources.length;
-    places.push({ stage, x, y, endX: x + gateEnd(gate.type) });
-  }
-  return places;
+function inputShape(bit, x, y, scale, className) {
+  return `<g class="${className} bit-${bit}" transform="translate(${x} ${y}) scale(${scale})">
+    <rect x="-${INPUT_SIZE}" y="-${INPUT_SIZE}" width="${2 * INPUT_SIZE}" height="${2 * INPUT_SIZE}" rx="9"/>
+    <path transform="scale(0.8)" d="${DISC_DIGITS[bit === 1 ? 1 : 2]}"/></g>`;
 }
 
-// Before Drop the value is undefined, and all wires look the same.
-function wireClass(value) {
-  if (value === undefined) return "wire";
-  return value === 1 ? "wire wire-1" : "wire wire-0";
-}
-
-function wireLabel(value, x, y) {
-  if (value === undefined) return "";
-  return `<g class="wire-label label-${value}">
-    <rect x="${x - 9}" y="${y - 11}" width="18" height="22" rx="${value === 1 ? 9 : 2}"/>
-    <text x="${x}" y="${y + 5}">${value}</text>
-  </g>`;
-}
-
-// inputs: the switch positions, shown in the input boxes.
-// wires: the value of every wire. Leave it out before Drop is pressed.
-export function circuitSvg(circuit, inputs, wires = []) {
-  const places = layoutWires(circuit);
-  const last = places.at(-1);
-  const lampX = last.endX + 48;
-  const width = lampX + 24;
-  const height = TOP + (circuit.inputCount - 1) * ROW_HEIGHT + 32;
-  let lines = "";
-  let shapes = "";
-  let labels = "";
-
-  circuit.gates.forEach((gate, index) => {
-    const place = places[circuit.inputCount + index];
-    gate.from.forEach((wire, port) => {
-      const source = places[wire];
-      // Two inputs arrive a little above and below the middle.
-      const targetY = gate.from.length === 1 ? place.y : place.y + (port === 0 ? -10 : 10);
-      const targetX = place.x + GATE_SHAPES[gate.type].port;
-      lines += `<path class="${wireClass(wires[wire])}"
-        d="M${source.endX},${source.y} H${place.x - 11} V${targetY} H${targetX}"/>`;
+// Everything above the board: the inputs, and a socket for a gate on every
+// column. gates: a list of { type, column, output }. While a gate is only
+// held over a column, its output is undefined and is not given away.
+export function inputsSvg(inputs, nextInputs, gates) {
+  let wires = "";
+  let sockets = "";
+  for (let column = 0; column < COLUMNS; column++) {
+    const gate = gates.find((other) => other.column === column);
+    const x = cellX(column);
+    [inputs[column], inputs[column + 1]].forEach((bit, side) => {
+      const from = (column + side) * CELL + (side === 0 ? 7 : -7);
+      const to = x + (side === 0 ? -12 : 12);
+      const end = SOCKET_Y - (gate ? 24 : SOCKET_SIZE);
+      wires += `<path class="wire ${gate ? `wire-${bit}` : ""}" d="M${from},${INPUT_Y + INPUT_SIZE} V${TURN_Y} H${to} V${end}"/>`;
     });
-    shapes += gateSvg(gate.type, place.x, place.y);
-  });
-
-  lines += `<path class="${wireClass(wires.at(-1))}"
-    d="M${last.endX},${last.y} H${lampX - 17}"/>`;
-
-  places.forEach((place, wire) => {
-    labels += wireLabel(wires[wire], place.endX + 13, place.y);
-  });
-
-  for (let i = 0; i < circuit.inputCount; i++) {
-    shapes += `<g class="input-box" data-input="${i}">
-      <rect x="2" y="${places[i].y - 16}" width="${INPUT_END - 2}" height="32" rx="4"/>
-      <text x="27" y="${places[i].y + 6}">${INPUT_NAMES[i]}=${inputs[i]}</text>
-    </g>`;
+    if (gate) {
+      const isPlayed = gate.output !== undefined;
+      sockets += `<path class="wire ${isPlayed ? `wire-${gate.output}` : ""}" d="M${x},${SOCKET_Y + 20} V${TOP_HEIGHT}"/>
+        <g class="gate-shape ${isPlayed ? `gave-${gate.output}` : "held"}"
+          transform="translate(${x} ${SOCKET_Y - 28}) rotate(90) scale(1.15)">${gateShape(gate.type)}</g>`;
+    } else {
+      sockets += `<circle class="socket" cx="${x}" cy="${SOCKET_Y}" r="${SOCKET_SIZE - 4}"/>`;
+    }
   }
-
-  const output = wires.at(-1);
-  shapes += `<g class="lamp ${output === undefined ? "" : `lamp-${output}`}">
-    <text class="lamp-name" x="${lampX}" y="${last.y - 25}">OUT</text>
-    <circle cx="${lampX}" cy="${last.y}" r="17"/>
-    <text x="${lampX}" y="${last.y + 6}">${output ?? "?"}</text>
-  </g>`;
-
-  return `<svg class="circuit" viewBox="0 0 ${width} ${height}" width="${width}"
-    role="img" aria-label="${describe(circuit, wires)}">${lines}${shapes}${labels}</svg>`;
-}
-
-// A tiny picture of the circuit, without text, for the column buttons.
-export function miniCircuitSvg(circuit) {
-  const places = layoutWires(circuit);
-  const width = places.at(-1).endX + 30;
-  const height = TOP + (circuit.inputCount - 1) * ROW_HEIGHT + 24;
-  let shapes = "";
-  circuit.gates.forEach((gate, index) => {
-    const place = places[circuit.inputCount + index];
-    gate.from.forEach((wire) => {
-      const source = places[wire];
-      shapes += `<path class="wire" d="M${source.endX},${source.y} H${place.x - 11} V${place.y} H${place.x}"/>`;
-    });
-    shapes += gateSvg(gate.type, place.x, place.y);
-  });
-  shapes += `<path class="wire" d="M${places.at(-1).endX},${places.at(-1).y} h28"/>`;
-  return `<svg class="mini" viewBox="40 14 ${width - 40} ${height - 14}" aria-hidden="true">${shapes}</svg>`;
-}
-
-// The circuit in words, for screen readers. Example: "((NOT A) AND B)".
-export function describe(circuit, wires = []) {
-  const words = INPUT_NAMES.slice(0, circuit.inputCount);
-  for (const gate of circuit.gates) {
-    const [first, second] = gate.from.map((wire) => words[wire]);
-    words.push(gate.type === "NOT" ? `(NOT ${first})` : `(${first} ${gate.type} ${second})`);
-  }
-  const result = wires.length > 0 ? `. The output was ${wires.at(-1)}` : "";
-  return `Circuit: ${words.at(-1)}${result}`;
-}
-
-// One gate with labelled inputs, for the gate page.
-export function singleGateSvg(type) {
-  const names = type === "NOT" ? ["A"] : ["A", "B"];
-  const shape = GATE_SHAPES[type];
-  let lines = `<path class="wire" d="M${60 + gateEnd(type)},36 H140"/>`;
-  names.forEach((name, port) => {
-    const y = names.length === 1 ? 36 : 26 + port * 20;
-    lines += `<path class="wire" d="M28,${y} H${60 + shape.port}"/>
-      <text class="pin" x="16" y="${y + 6}">${name}</text>`;
-  });
-  return `<svg class="circuit single" viewBox="0 0 150 72" role="img"
-    aria-label="The ${type} gate symbol">${lines}${gateSvg(type, 60, 36)}</svg>`;
+  const row = (bits, y, scale, className) =>
+    bits.map((bit, index) => inputShape(bit, index * CELL, y, scale, className)).join("");
+  return `<svg viewBox="-${EDGE} 0 ${COLUMNS * CELL + 2 * EDGE} ${TOP_HEIGHT}" role="img"
+      aria-label="Inputs from left to right: ${inputs.join(", ")}. Next inputs: ${nextInputs.join(", ")}.">
+    ${wires}${sockets}
+    ${row(nextInputs, NEXT_Y, 0.62, "input next")}
+    ${row(inputs, INPUT_Y, 1, "input")}
+    <text x="50" y="${NEXT_Y + 7}">next</text></svg>`;
 }
 
 // ---------- Discs and board ----------
-
-const CELL = 100;
 
 // Player 1's discs show a 1, player 2's discs show a 0.
 const DISC_DIGITS = {
@@ -198,9 +113,12 @@ export function discSvg(player) {
 const cellX = (column) => column * CELL + CELL / 2;
 const cellY = (row) => (ROWS - 1 - row) * CELL + CELL / 2;
 
-// The front plate: one big rectangle with 42 round holes cut out of it.
+// The front plate: one big round-cornered rectangle with 42 round holes cut out of it.
 function platePath() {
-  let path = `M0,0 H${COLUMNS * CELL} V${ROWS * CELL} H0 Z`;
+  const right = COLUMNS * CELL;
+  const bottom = ROWS * CELL;
+  let path = `M24,0 H${right - 24} Q${right},0 ${right},24 V${bottom - 24} Q${right},${bottom} ${right - 24},${bottom}
+    H24 Q0,${bottom} 0,${bottom - 24} V24 Q0,0 24,0 Z`;
   for (let column = 0; column < COLUMNS; column++) {
     for (let row = 0; row < ROWS; row++) {
       path += ` M${cellX(column) - 39},${cellY(row)}
@@ -210,20 +128,8 @@ function platePath() {
   return path;
 }
 
-// Small square holes between the big ones, as on a breadboard.
-function pinHoles() {
-  let holes = "";
-  for (let x = 1; x < COLUMNS; x++) {
-    for (let y = 1; y < ROWS; y++) {
-      holes += `<rect class="pin-hole" x="${x * CELL - 5}" y="${y * CELL - 5}" width="10" height="10" rx="2"/>`;
-    }
-  }
-  return holes;
-}
-
-// selected: highlighted column or null. falling: { column, row } of the disc
-// that was just dropped, or null. winningCells: four cells or null.
-export function boardSvg(board, { selected, falling, winningCells }) {
+// falling: { column, row } of the disc that was just dropped, or null. winningCells: four cells or null.
+export function boardSvg(board, { falling, winningCells }) {
   let discs = "";
   board.forEach((column, c) => {
     column.forEach((player, r) => {
@@ -238,9 +144,6 @@ export function boardSvg(board, { selected, falling, winningCells }) {
     });
   });
 
-  const highlight = selected === null ? "" :
-    `<rect class="selected-column" x="${selected * CELL + 3}" y="3" width="${CELL - 6}" height="${ROWS * CELL - 6}" rx="12"/>`;
-
   let winLine = "";
   if (winningCells) {
     const rings = winningCells.map(([c, r]) =>
@@ -248,11 +151,11 @@ export function boardSvg(board, { selected, falling, winningCells }) {
     winLine = `<g class="win">${rings}</g>`;
   }
 
-  return `<svg viewBox="0 0 ${COLUMNS * CELL} ${ROWS * CELL}" role="img" aria-label="${describeBoard(board)}">
-    <rect class="board-back" width="${COLUMNS * CELL}" height="${ROWS * CELL}"/>
+  return `<svg viewBox="-${EDGE} 0 ${COLUMNS * CELL + 2 * EDGE} ${ROWS * CELL}" role="img" aria-label="${describeBoard(board)}">
+    <rect class="board-back" width="${COLUMNS * CELL}" height="${ROWS * CELL}" rx="24"/>
     ${discs}
     <path class="plate" fill-rule="evenodd" d="${platePath()}"/>
-    ${pinHoles()}${highlight}${winLine}</svg>`;
+    ${winLine}</svg>`;
 }
 
 function describeBoard(board) {

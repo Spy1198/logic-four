@@ -1,18 +1,16 @@
 // The computer player: minimax search with alpha-beta pruning.
 // This file never touches the page.
 
-import { settingsFor } from "./circuits.js";
-import { LINES, canDrop, drop, findWin, isFull, undo } from "./board.js";
-import { digitOf, otherPlayer } from "./game.js";
+import { COLUMNS, LINES, canDrop, drop, findWin, isFull, undo } from "./board.js";
+import { otherPlayer, ownerOf } from "./game.js";
 import { randomItem } from "./random.js";
 
-// depth: how many discs ahead it looks.
-// mistakeRate: how often it gets a circuit wrong (0.4 = 40 % of its tries).
-// A mistake drops the opponent's digit.
+// depth: how many turns ahead it looks.
+// randomRate: how often it plays any move without thinking (0.3 = 30 %).
 export const LEVELS = {
-  easy: { depth: 2, mistakeRate: 0.4 },
-  medium: { depth: 4, mistakeRate: 0.2 },
-  hard: { depth: 6, mistakeRate: 0.05 },
+  easy: { depth: 2, randomRate: 0.3 },
+  medium: { depth: 3, randomRate: 0.1 },
+  hard: { depth: 5, randomRate: 0 },
 };
 
 // Centre columns are part of more lines, so they are often better.
@@ -40,47 +38,58 @@ export function scoreBoard(board, me) {
   return score;
 }
 
-// Returns { column, score, positions }.
+// Returns { place, column, score, positions } for the player whose turn it is.
 // "positions" counts every board the search looked at.
 // usePruning = false gives plain minimax, only used to compare the two.
-export function searchBestMove(board, me, depth, usePruning = true) {
+export function searchBestMove(game, depth, usePruning = true) {
+  const { board, inputs, hands, player: me } = game;
+  const used = { 1: hands[1].map((gate) => gate.used), 2: hands[2].map((gate) => gate.used) };
   let positions = 0;
 
-  // Tries every column for "player" and returns the best column and score.
+  // Every move of a player: which gate, which column, and whose disc falls.
+  function movesOf(player) {
+    const places = [0, 1, 2].filter((place) => !used[player][place]);
+    const columns = SEARCH_ORDER.filter((column) => canDrop(board, column));
+    // The gates of the next round are not known yet. For those turns the
+    // search expects that everybody can drop their own disc anywhere.
+    if (places.length === 0) return columns.map((column) => ({ column, owner: player }));
+    return columns.flatMap((column) => places.map((place) =>
+      ({ place, column, owner: ownerOf(hands[player][place].type, inputs, column) })));
+  }
+
+  // Tries every move of "player" and returns the best one with its score.
   // I pick the highest score, my opponent picks the lowest.
   //   alpha: the score I can already be sure of.
   //   beta:  the score my opponent can already hold me to.
   function minimax(player, depthLeft, alpha, beta) {
     const myTurn = player === me;
-    let best = { column: null, score: myTurn ? -Infinity : Infinity };
+    let best = { score: myTurn ? -Infinity : Infinity };
 
-    for (const column of SEARCH_ORDER) {
-      if (!canDrop(board, column)) continue;
-
-      drop(board, column, player);
-      const score = scoreAfterDrop(column, player, depthLeft - 1, alpha, beta);
+    for (const { place, column, owner } of movesOf(player)) {
+      drop(board, column, owner);
+      if (place !== undefined) used[player][place] = true;
+      const score = scoreAfterMove(column, owner, player, depthLeft - 1, alpha, beta);
+      if (place !== undefined) used[player][place] = false;
       undo(board, column);
 
-      if (myTurn && score > best.score) best = { column, score };
-      if (!myTurn && score < best.score) best = { column, score };
-
+      if (myTurn ? score > best.score : score < best.score) best = { place, column, score };
       if (myTurn) alpha = Math.max(alpha, score);
       else beta = Math.min(beta, score);
 
       // Somebody already has a better choice earlier in the game, so this
-      // position will never be reached. The other columns can be skipped.
+      // position will never be reached. The other moves can be skipped.
       if (usePruning && alpha >= beta) break;
     }
     return best;
   }
 
-  // The score of the board just after "player" dropped a disc in "column".
-  function scoreAfterDrop(column, player, depthLeft, alpha, beta) {
+  // The score of the board just after a disc of "owner" fell in "column".
+  function scoreAfterMove(column, owner, player, depthLeft, alpha, beta) {
     positions++;
     if (findWin(board, column)) {
       // Adding depthLeft makes a quick win better than a slow one.
       const score = WIN_SCORE + depthLeft;
-      return player === me ? score : -score;
+      return owner === me ? score : -score;
     }
     if (isFull(board)) return 0;
     if (depthLeft === 0) return scoreBoard(board, me);
@@ -91,15 +100,16 @@ export function searchBestMove(board, me, depth, usePruning = true) {
   return { ...best, positions };
 }
 
-export function chooseColumn(board, me, level) {
-  return searchBestMove(board, me, LEVELS[level].depth).column;
-}
-
-// The search above expects every player to get their own digit.
-// The computer could always solve a circuit by trying every setting.
-// To be a fair opponent, it sometimes picks a wrong setting on purpose.
-export function chooseInputs(circuit, me, level, random) {
-  const makesMistake = random() < LEVELS[level].mistakeRate;
-  const digit = digitOf(makesMistake ? otherPlayer(me) : me);
-  return randomItem(random, settingsFor(circuit, digit));
+// Returns { place, column }: which gate goes on which column.
+export function chooseMove(game, level) {
+  const { depth, randomRate } = LEVELS[level];
+  if (game.random() < randomRate) {
+    const columns = Array.from({ length: COLUMNS }, (_, column) => column);
+    return {
+      place: randomItem(game.random, [0, 1, 2].filter((place) => !game.hands[game.player][place].used)),
+      column: randomItem(game.random, columns.filter((column) => canDrop(game.board, column))),
+    };
+  }
+  const { place, column } = searchBestMove(game, depth);
+  return { place, column };
 }

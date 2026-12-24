@@ -4,7 +4,7 @@
 //
 // Messages between the players:
 //   host  -> guest  { type: "start", seed, starter, moves }
-//   both            { type: "move", turn, column, inputs }
+//   both            { type: "move", turn, place, column }
 //   guest -> host   { type: "rematch" }
 //   host  -> guest  { type: "full" }   (somebody else is already playing)
 
@@ -40,13 +40,12 @@ export function cleanCode(text) {
 // True if this move is allowed right now. "sender" is player 1 or 2.
 export function isValidMove(game, move, sender) {
   if (typeof move !== "object" || move === null) return false;
-  const { turn, column, inputs } = move;
+  const { turn, place, column } = move;
   if (game.isOver || game.player !== sender || turn !== game.turn) return false;
   if (!Number.isInteger(column) || column < 0 || column >= COLUMNS) return false;
   if (!canDrop(game.board, column)) return false;
-  if (!Array.isArray(inputs)) return false;
-  if (inputs.length !== game.circuits[column].inputCount) return false;
-  return inputs.every((input) => input === 0 || input === 1);
+  const gate = Number.isInteger(place) ? game.hands[sender][place] : undefined;
+  return gate !== undefined && !gate.used;
 }
 
 // Builds the game from a "start" message by playing its moves again.
@@ -61,7 +60,7 @@ export function gameFromStart(message) {
   let lastTry = null;
   for (const move of moves) {
     if (!isValidMove(game, move, game.player)) return null;
-    lastTry = takeTurn(game, move.column, move.inputs);
+    lastTry = takeTurn(game, move.place, move.column);
   }
   return { game, moves, lastTry };
 }
