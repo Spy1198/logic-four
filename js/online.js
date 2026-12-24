@@ -3,13 +3,16 @@
 // and it does not know the rules: those stay in game.js.
 //
 // Messages between the players:
-//   host  -> guest  { type: "start", seed, starter, moves }
+//   host  -> guest  { type: "start", seed, starter, moves, match, name }
 //   both            { type: "move", turn, place, column }
+//   both            { type: "say", index }   (one of the ready-made messages)
+//   guest -> host   { type: "hello", name }
 //   guest -> host   { type: "rematch" }
 //   host  -> guest  { type: "full" }   (somebody else is already playing)
 
 import { COLUMNS, canDrop } from "./board.js";
 import { createGame, takeTurn } from "./game.js";
+import { cleanMatch } from "./match.js";
 
 // ---------- Room codes ----------
 
@@ -34,6 +37,14 @@ export function cleanCode(text) {
   return isValid ? code : null;
 }
 
+const NAME_LENGTH = 12;
+
+// A name for the screen. Empty if it is not usable.
+export function cleanName(name) {
+  if (typeof name !== "string") return "";
+  return [...name.replace(/\s+/g, " ").trim()].slice(0, NAME_LENGTH).join("");
+}
+
 // ---------- Checking messages ----------
 // Never trust a message: the other side could send anything.
 
@@ -49,12 +60,14 @@ export function isValidMove(game, move, sender) {
 }
 
 // Builds the game from a "start" message by playing its moves again.
-// Returns { game, moves, lastTry }, or null if anything is wrong.
+// Returns { game, moves, lastTry, match }, or null if anything is wrong.
 export function gameFromStart(message) {
   const { seed, starter, moves } = message;
   if (!Number.isSafeInteger(seed)) return null;
   if (starter !== 1 && starter !== 2) return null;
   if (!Array.isArray(moves)) return null;
+  const match = cleanMatch(message.match);
+  if (!match) return null;
 
   const game = createGame(seed, starter);
   let lastTry = null;
@@ -62,7 +75,7 @@ export function gameFromStart(message) {
     if (!isValidMove(game, move, game.player)) return null;
     lastTry = takeTurn(game, move.place, move.column);
   }
-  return { game, moves, lastTry };
+  return { game, moves, lastTry, match };
 }
 
 // ---------- Connecting ----------

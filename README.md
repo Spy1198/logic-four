@@ -17,11 +17,13 @@ I built this project with the help of Claude Code.
    dropped the last disc.
 
 Each gate works once. After 6 turns, both players get 3 new gates and the next
-row of inputs moves down. A turn takes at most 20 seconds, which you can turn off.
+row of inputs moves down. You choose the time for a turn (5 to 60
+seconds, or no limit) and the length of the match (1 game, or first to 2, 3 or 5).
 
 You can play against the computer, with two players on one screen, or with a
 friend online. For an online game, one player creates a room and sends the link
-or the code to the other.
+or the code to the other. The player who creates the room picks the time and the
+match. You can enter a name and send short ready-made messages.
 
 Keyboard: G goes to the next gate, and 1 to 7 play in a column.
 
@@ -47,6 +49,8 @@ Run the tests with `node --test`. Run the measurements with
 | `js/game.js` | One turn: gate, disc, winner, next player |
 | `js/computer.js` | The computer player |
 | `js/online.js` | Online messages and their checks |
+| `js/match.js` | Time for a turn, wins needed and the score |
+| `js/sounds.js` | Short sounds, made in the browser |
 | `js/draw.js` | Draws gates, inputs, discs and the board as SVG |
 | `js/main.js` | The game page: buttons, keys and messages |
 | `js/gates-page.js` | The page with the truth tables |
@@ -87,7 +91,8 @@ plays at random. How often each level wins is in [results.md](results.md).
 - Starting helps: between equal computer players, the first player won 62% to 75%
   of the games. So the players take turns starting when you play again.
 - The computer does not look at the next row of inputs, although you can see it.
-- In an online game each browser runs its own clock for its own turns.
+- In an online game each browser runs its own clock for its own turns. If a
+  phone puts the page to sleep, that player's time does not run out.
 
 ## Licence
 

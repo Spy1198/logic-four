@@ -1,7 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createGame, takeTurn } from "../js/game.js";
-import { cleanCode, gameFromStart, isValidMove, makeCode } from "../js/online.js";
+import { createMatch } from "../js/match.js";
+import { cleanCode, cleanName, gameFromStart, isValidMove, makeCode } from "../js/online.js";
 import { forceMove } from "./helpers.js";
 
 const goodMove = (game, column) => ({
@@ -85,7 +86,7 @@ test("the same seed and moves give the same game on both sides", () => {
       moves.push(move);
       play(host, move);
     }
-    const guest = gameFromStart({ type: "start", seed: 1234, starter, moves }).game;
+    const guest = gameFromStart({ type: "start", seed: 1234, starter, moves, match: createMatch(20, 1) }).game;
     assert.deepEqual(guest.board, host.board);
     assert.deepEqual(guest.hands, host.hands);
     assert.deepEqual(guest.inputs, host.inputs);
@@ -94,11 +95,12 @@ test("the same seed and moves give the same game on both sides", () => {
 });
 
 test("a bad start message is refused", () => {
-  const good = { type: "start", seed: 5, starter: 1, moves: [] };
+  const good = { type: "start", seed: 5, starter: 1, moves: [], match: createMatch(20, 3) };
   assert.ok(gameFromStart(good));
   assert.equal(gameFromStart({ ...good, seed: "5" }), null);
   assert.equal(gameFromStart({ ...good, starter: 3 }), null);
   assert.equal(gameFromStart({ ...good, moves: null }), null);
+  assert.equal(gameFromStart({ ...good, match: undefined }), null);
   assert.equal(gameFromStart({ ...good, moves: [{ turn: 0, place: 0, column: 9 }] }), null);
 });
 
@@ -108,4 +110,10 @@ test("room codes survive typing in small letters with spaces", () => {
   assert.equal(cleanCode("ABC"), null);
   assert.equal(cleanCode("ABCD0"), null); // 0 is never used
   assert.equal(cleanCode(""), null);
+});
+
+test("names are cut and cleaned", () => {
+  assert.equal(cleanName("  Sam   B "), "Sam B");
+  assert.equal(cleanName("a".repeat(50)).length, 12);
+  assert.equal(cleanName({ evil: true }), "");
 });

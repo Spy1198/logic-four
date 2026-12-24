@@ -14,15 +14,22 @@
   <header class="top">
     <h1>Logic Four<span id="logo"></span></h1>
     <nav>
+      <button type="button" id="sound-button" aria-label="Sound" title="Sound">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path class="speaker" d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/><path class="waves" d="M15.5 9a4.5 4.5 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11"/><path class="muted" d="M16 9.5l5 5M21 9.5l-5 5"/></svg>
+      </button>
       <button type="button" id="new-game-button">New game</button>
       <button type="button" id="help-button">How to play</button>
     </nav>
   </header>
 
-  <p class="online-bar" id="online-bar" role="status" hidden></p>
+  <div class="online-bar" id="online-bar" hidden>
+    <p id="bar-text" role="status"></p>
+    <div id="talk" role="group" aria-label="Say something to your friend" hidden></div>
+  </div>
 
   <main class="game">
     <section class="side" id="side-1" aria-label="Gates of player 1">
+      <p class="bubble" role="status" hidden></p>
       <p class="name"></p>
       <div class="hand"></div>
     </section>
@@ -31,7 +38,7 @@
         <p id="message"></p>
         <p id="result"></p>
       </div>
-      <div id="clock" hidden></div>
+      <div id="clock" hidden><div class="time-bar"></div><span id="seconds"></span></div>
       <div class="board-box">
         <div id="inputs"></div>
         <div id="board"></div>
@@ -40,6 +47,7 @@
       </div>
     </section>
     <section class="side" id="side-2" aria-label="Gates of player 2">
+      <p class="bubble" role="status" hidden></p>
       <p class="name"></p>
       <div class="hand"></div>
     </section>
@@ -49,14 +57,24 @@
     <form method="dialog">
       <h2 id="new-game-title">Start a game</h2>
       <p>One player is 1, the other is 0. Your gate decides which disc falls.</p>
-      <div class="mode-choices">
+      <fieldset id="settings">
+        <legend class="hidden-text">Settings</legend>
+        <label for="time">Time for a turn <output id="time-text" for="time"></output></label>
+        <input type="range" id="time" min="5" max="65" step="5" value="20">
+        <div class="targets" role="radiogroup" aria-label="Length of the match">
+          <label><input type="radio" name="target" value="1" checked><span>1 game</span></label>
+          <label><input type="radio" name="target" value="2"><span>First to 2</span></label>
+          <label><input type="radio" name="target" value="3"><span>First to 3</span></label>
+          <label><input type="radio" name="target" value="5"><span>First to 5</span></label>
+        </div>
+      </fieldset>
+      <div class="mode-choices" id="modes">
         <button value="easy">Computer, easy</button>
         <button value="medium">Computer, medium</button>
         <button value="hard">Computer, hard</button>
         <button value="two">Two players, one screen</button>
         <button value="online">Play a friend online</button>
       </div>
-      <label class="check"><input type="checkbox" id="timer-box" checked> 20 seconds for each turn</label>
       <button class="plain" value="">Cancel</button>
     </form>
   </dialog>
@@ -66,6 +84,8 @@
     <p id="online-status" role="status"></p>
 
     <div id="online-choices">
+      <label for="my-name">Your name</label>
+      <input id="my-name" maxlength="12" autocomplete="nickname" placeholder="Friend">
       <button type="button" id="create-room">Create a room</button>
       <form id="join-form" class="row">
         <label for="code-input">Or type your friend's code</label>
@@ -98,6 +118,7 @@
       </ol>
       <p>Each gate works once. When both players have used all 3, you both get new gates and the
         small row of inputs moves down. If the time runs out, your selected gate goes on a random column.</p>
+      <p>In an online game, the player who creates the room picks the time and the length of the match.</p>
       <p><a href="gates.html" target="_blank">See what every gate does</a> (opens a new tab)</p>
       <h3>Keyboard</h3>
       <dl class="keys">

@@ -6,21 +6,27 @@ import { LEVELS, chooseMove } from "./computer.js";
 import { boardSvg, discSvg, gateSvg, inputsSvg } from "./draw.js";
 import { createGame, digitOf, otherPlayer, takeTurn } from "./game.js";
 import { GATES, HAND_SIZE } from "./gates.js";
-import { cleanCode, createRoom, gameFromStart, isValidMove, joinRoom } from "./online.js";
+import { MAX_SECONDS, createMatch, matchWinner, nextMatch, scoreAfter } from "./match.js";
+import { cleanCode, cleanName, createRoom, gameFromStart, isValidMove, joinRoom } from "./online.js";
+import { playDrop, playLoss, playMessage, playPick, playTick, playWin, setSound } from "./sounds.js";
 
 const HUMAN = 1;
 const COMPUTER = 2;
 const GATE_NAMES = Object.keys(GATES);
-const TURN_TIME = 20000; // milliseconds, when the timer is on
+const NO_LIMIT = MAX_SECONDS + 5; // the last step of the time slider
 const COMPUTER_WAITS = 900; // so you can see your own disc land
 const COMPUTER_SHOWS_GATE = 1000;
 const ROUND_PAUSE = 1500; // before the new inputs and gates come
+
+// Ready-made messages for online games. Only the number is sent.
+const SAYINGS = ["Nice!", "Oops", "Hmm...", "Hurry up!", "Good game"];
+const SAYING_TIME = 3000;
 
 const page = (id) => document.getElementById(id);
 
 // Everything that can change while playing.
 let mode = "easy"; // "easy", "medium", "hard", "two" or "online"
-let hasTimer = true;
+let match = createMatch(20, 1); // time, wins needed and score
 let game;
 let starter = 1; // who starts a game on this screen
 let selected; // which gate of the hand is in use, 0 to 2
@@ -35,6 +41,7 @@ let turnTimer;
 let room = null; // { send, close } from online.js
 let me = HUMAN; // the host is player 1, the guest is player 2
 let connected = false;
+let friendName = "";
 let start; // { seed, starter, moves }: enough to rebuild the game
 
 function startGame(newGame = createGame(Date.now(), starter)) {
@@ -78,6 +85,7 @@ function selectGate(type) {
   const place = hand().findIndex((gate) => gate.type === type && !gate.used);
   if (!canChoose() || place < 0) return;
   selected = place;
+  playPick();
   showAll();
 }
 
@@ -121,34 +129,46 @@ function computerPicks() {
 
 // ---------- The clock ----------
 
-let timeLeft = TURN_TIME;
+let timeLeft = 0; // milliseconds
 let lastTick = 0;
+
+// Online you also see your friend's time, but each side only ends its own turns.
+function isClockOn() {
+  if (match.seconds === null || game.isOver || finishedRound) return false;
+  return mode === "online" ? connected : !isComputerTurn();
+}
 
 function startClock() {
   clearInterval(turnTimer);
-  timeLeft = TURN_TIME;
+  timeLeft = match.seconds * 1000;
   lastTick = performance.now();
   showClock();
-  if (hasTimer && canChoose()) turnTimer = setInterval(tick, 100);
+  if (isClockOn()) turnTimer = setInterval(tick, 100);
 }
 
 function tick() {
   const now = performance.now();
-  // Reading the help or picking a new game does not cost time.
-  if (!document.querySelector("dialog[open]")) timeLeft -= now - lastTick;
+  const secondsBefore = Math.ceil(timeLeft / 1000);
+  // Reading the help costs no time, but online that would be unfair.
+  if (mode === "online" || !document.querySelector("dialog[open]")) timeLeft -= now - lastTick;
   lastTick = now;
   showClock();
+  const seconds = Math.ceil(timeLeft / 1000);
+  if (canChoose() && seconds < secondsBefore && seconds > 0 && seconds <= 3) playTick();
   if (timeLeft > 0) return;
   clearInterval(turnTimer);
+  if (!canChoose()) return; // the friend's own page plays their turn
   // Too late: the selected gate goes on a random column.
   const open = [...Array(COLUMNS).keys()].filter((column) => canDrop(game.board, column));
   play(open[Math.floor(Math.random() * open.length)]);
 }
 
 function showClock() {
-  page("clock").hidden = !(hasTimer && canChoose());
-  page("clock").style.setProperty("--left", Math.max(0, timeLeft / TURN_TIME));
-  page("clock").classList.toggle("hurry", timeLeft < TURN_TIME / 3);
+  const share = Math.max(0, timeLeft / (match.seconds * 1000));
+  page("clock").hidden = !isClockOn();
+  page("clock").style.setProperty("--left", share);
+  page("clock").classList.toggle("hurry", share < 1 / 3);
+  page("seconds").textContent = Math.max(0, Math.ceil(timeLeft / 1000));
 }
 
 // ---------- Online ----------
@@ -173,7 +193,8 @@ function showOnlineStatus(status) {
   page("online-status").textContent = text;
   // The code stays visible, also when the window with the link is closed.
   const code = status === "waiting" ? ` Room code: ${page("room-code").textContent}` : "";
-  page("online-bar").textContent = text + code;
+  page("bar-text").textContent = status === "connected" ? "" : text + code;
+  page("talk").hidden = status !== "connected";
   page("online-bar").hidden = mode !== "online";
 }
 
@@ -182,6 +203,7 @@ function openOnline() {
   page("online-status").textContent = "";
   page("room-info").hidden = true;
   page("online-choices").hidden = false;
+  page("create-room").before(page("settings"));
   if (!page("online").open) page("online").showModal();
 }
 
@@ -204,6 +226,7 @@ function setRoomInAddress(code) {
 function hostGame() {
   mode = "online";
   me = 1;
+  match = readSettings();
   startAsHost(1);
   page("online-choices").hidden = true;
   showOnlineStatus("opening");
@@ -222,6 +245,11 @@ function hostGame() {
     onMessage(message) {
       if (message.type === "move") receiveMove(message);
       if (message.type === "rematch" && game.isOver) askRematch();
+      if (message.type === "say") showSaying(2, message.index);
+      if (message.type === "hello") {
+        friendName = cleanName(message.name);
+        showAll();
+      }
     },
   });
 }
@@ -243,7 +271,7 @@ function startAsHost(starter) {
 }
 
 function sendStart() {
-  room.send({ type: "start", ...start });
+  room.send({ type: "start", ...start, match, name: readName() });
 }
 
 function joinGame(code) {
@@ -258,13 +286,17 @@ function joinGame(code) {
   room = joinRoom(code, getGuestId(), {
     onStatus(status) {
       connected = status === "connected";
-      if (connected) page("online").close();
+      if (connected) {
+        page("online").close();
+        room.send({ type: "hello", name: readName() });
+      }
       if (connected || status === "left") showOnlineStatus(status);
       else onlineFailed(status);
       startTurn();
     },
     onMessage(message) {
       if (message.type === "start") receiveStart(message);
+      if (message.type === "say") showSaying(1, message.index);
       if (message.type === "move") receiveMove(message);
     },
   });
@@ -289,6 +321,8 @@ function getGuestId() {
 function receiveStart(message) {
   const received = gameFromStart(message);
   if (!received) return;
+  match = received.match;
+  friendName = cleanName(message.name);
   start = { seed: message.seed, starter: message.starter, moves: received.moves };
   startGame(received.game);
   lastTry = received.lastTry;
@@ -302,10 +336,36 @@ function receiveMove(move) {
   afterTurn();
 }
 
+// ---------- Messages to your friend ----------
+
+const sayingTimers = {};
+
+function say(index) {
+  if (!connected) return;
+  room.send({ type: "say", index });
+  showSaying(me, index);
+  // One at a time, so nobody can flood the other side.
+  page("talk").querySelectorAll("button").forEach((button) => { button.disabled = true; });
+  setTimeout(() => {
+    page("talk").querySelectorAll("button").forEach((button) => { button.disabled = false; });
+  }, 1500);
+}
+
+function showSaying(player, index) {
+  if (!Object.hasOwn(SAYINGS, index)) return;
+  const bubble = page(`side-${player}`).querySelector(".bubble");
+  bubble.textContent = SAYINGS[index];
+  bubble.hidden = false;
+  if (player !== me) playMessage();
+  clearTimeout(sayingTimers[player]);
+  sayingTimers[player] = setTimeout(() => { bubble.hidden = true; }, SAYING_TIME);
+}
+
 // The host starts the rematch. The guest asks for it.
 function askRematch() {
   if (!connected) return;
   if (me === 2) return room.send({ type: "rematch" });
+  match = nextMatch(match, game.winner);
   startAsHost(otherPlayer(start.starter));
   sendStart();
 }
@@ -324,12 +384,13 @@ async function copyLink() {
 // ---------- Showing ----------
 
 function playerName(player) {
-  if (mode === "online") return player === me ? "You" : "Friend";
+  if (mode === "online") return player === me ? "You" : friendName || "Friend";
   if (!againstComputer()) return `Player ${player}`;
   return player === HUMAN ? "You" : "Computer";
 }
 
 function showAll() {
+  document.body.classList.toggle("is-online", mode === "online");
   document.body.dataset.turn = game.isOver ? game.winner ?? 0 : game.player;
   // On a phone your own gates stay under the board. Two players take turns there.
   document.body.dataset.bottom = mode === "online" ? me : againstComputer() ? HUMAN : game.player;
@@ -340,20 +401,28 @@ function showAll() {
   showInputs();
   showBoard();
   page("rematch").hidden = !game.isOver;
-  page("rematch").textContent = mode === "online" ? "Rematch" : "Play again";
+  page("rematch").textContent = againText();
   page("rematch").disabled = mode === "online" && !connected;
+}
+
+const isYou = (player) => (mode === "online" ? player === me : againstComputer() && player === HUMAN);
+
+function againText() {
+  if (match.target === 1) return mode === "online" ? "Rematch" : "Play again";
+  return matchWinner(match, game.winner) ? "New match" : "Next game";
 }
 
 function nextText() {
   if (game.winner) {
-    return playerName(game.winner) === "You" ? "You win!" : `${playerName(game.winner)} wins!`;
+    const what = match.target > 1 && matchWinner(match, game.winner) ? " the match" : "";
+    return isYou(game.winner) ? `You win${what}!` : `${playerName(game.winner)} wins${what}!`;
   }
   if (game.isOver) return "The board is full. It's a draw.";
   if (finishedRound) return "New gates and inputs";
   const digit = digitOf(game.player);
   if (isComputerTurn()) return `The computer needs a ${digit}`;
   if (mode === "online" && !connected) return "Waiting for your friend";
-  if (isFriendTurn()) return `Your friend needs a ${digit}`;
+  if (isFriendTurn()) return `${friendName || "Your friend"} needs a ${digit}`;
   return mode === "two" ? `Player ${game.player}, you need a ${digit}` : `You need a ${digit}`;
 }
 
@@ -369,8 +438,12 @@ function showSide(player) {
   const active = !game.isOver && !finishedRound && game.player === player;
   const side = page(`side-${player}`);
   side.classList.toggle("active", active);
-  side.querySelector(".name").innerHTML =
-    `${discSvg(player)}<b>${playerName(player)}</b><span>needs ${digitOf(player)}</span>`;
+  // A name can come from the other player, so it is never used as HTML.
+  side.querySelector(".name b").textContent = playerName(player);
+  const wins = scoreAfter(match, game.winner)[player];
+  side.querySelector(".wins").innerHTML = match.target === 1 ? "" :
+    `<span class="points" role="img" aria-label="${wins} of ${match.target} wins">${
+      Array.from({ length: match.target }, (_, i) => `<i class="${i < wins ? "won" : ""}"></i>`).join("")}</span>`;
 
   const gates = (finishedRound ?? game).hands[player];
   side.querySelectorAll(".hand button").forEach((button, index) => {
@@ -400,6 +473,11 @@ function showBoard() {
   if (falling || !lastTry) {
     page("board").innerHTML = boardSvg(game.board, { falling, winningCells: game.winningCells });
   }
+  if (falling) {
+    // The disc lands at 80 % of the fall, see "falling" in draw.js.
+    playDrop(falling.output, Math.sqrt((6 - falling.row) * 100) * 0.016);
+    if (game.winner) (mode === "two" || isYou(game.winner) ? playWin : playLoss)();
+  }
   shownTry = lastTry;
   [...page("columns").children].forEach((button, column) => {
     button.disabled = !canChoose() || !canDrop(game.board, column);
@@ -423,7 +501,16 @@ function makeButtons() {
     button.addEventListener("blur", () => aimAt(null));
     page("columns").append(button);
   }
+  SAYINGS.forEach((text, index) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = text;
+    button.addEventListener("click", () => say(index));
+    page("talk").append(button);
+  });
   for (const player of [1, 2]) {
+    page(`side-${player}`).querySelector(".name").innerHTML =
+      `${discSvg(player)}<b></b><span class="wins"></span><span>needs ${digitOf(player)}</span>`;
     for (const type of GATE_NAMES) {
       const button = document.createElement("button");
       button.type = "button";
@@ -441,9 +528,55 @@ function pressKey(event) {
   else if (event.key.toUpperCase() === "G" && canChoose()) nextGate();
 }
 
+// ---------- Settings ----------
+
+function readSettings() {
+  const seconds = Number(page("time").value);
+  const target = Number(document.querySelector("input[name=target]:checked").value);
+  return createMatch(seconds === NO_LIMIT ? null : seconds, target);
+}
+
+const readName = () => cleanName(page("my-name").value);
+
+function showTime() {
+  const seconds = Number(page("time").value);
+  const text = seconds === NO_LIMIT ? "No limit" : `${seconds} seconds`;
+  page("time-text").textContent = text;
+  page("time").setAttribute("aria-valuetext", text);
+}
+
+function showSound(on) {
+  setSound(on);
+  page("sound-button").setAttribute("aria-pressed", on);
+}
+
+// Remembers the choices in this browser. Some browsers block this, and then
+// the game just starts with the normal settings.
+function saveSettings() {
+  const { seconds, target } = readSettings();
+  const sound = page("sound-button").getAttribute("aria-pressed") === "true";
+  try {
+    localStorage.setItem("logic-four", JSON.stringify({ seconds, target, sound, name: readName() }));
+  } catch { /* not saved */ }
+}
+
+function loadSettings() {
+  let saved = {};
+  try {
+    saved = JSON.parse(localStorage.getItem("logic-four")) ?? {};
+  } catch { /* nothing saved */ }
+  if (saved.seconds !== undefined) page("time").value = saved.seconds ?? NO_LIMIT;
+  const target = document.querySelector(`input[name=target][value="${Number(saved.target)}"]`);
+  if (target) target.checked = true;
+  page("my-name").value = cleanName(saved.name);
+  showTime();
+  showSound(saved.sound !== false);
+}
+
 function playAgain() {
   if (mode === "online") askRematch();
   else {
+    match = nextMatch(match, game.winner);
     starter = otherPlayer(starter); // starting helps, so take turns
     startGame();
   }
@@ -451,9 +584,17 @@ function playAgain() {
 
 function openNewGame() {
   page("new-game").returnValue = "";
+  page("modes").before(page("settings"));
   page("new-game").showModal();
 }
 
+loadSettings();
+page("time").addEventListener("input", showTime);
+page("sound-button").addEventListener("click", () => {
+  showSound(page("sound-button").getAttribute("aria-pressed") !== "true");
+  saveSettings();
+});
+page("online").addEventListener("close", saveSettings);
 page("logo").innerHTML = discSvg(1) + discSvg(2);
 makeButtons();
 page("rematch").addEventListener("click", playAgain);
@@ -462,11 +603,12 @@ page("help-button").addEventListener("click", () => page("help").showModal());
 page("new-game").addEventListener("close", (event) => {
   const choice = event.target.returnValue;
   if (!choice) return; // cancelled
-  hasTimer = page("timer-box").checked;
+  saveSettings();
   if (choice === "online") return openOnline();
   leaveRoom();
   mode = choice;
   starter = 1;
+  match = readSettings();
   startGame();
 });
 page("create-room").addEventListener("click", hostGame);

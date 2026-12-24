@@ -38,7 +38,7 @@ button:disabled { cursor: default; }
 
 /* ---------- Top ---------- */
 
-.top { display: flex; align-items: center; justify-content: space-between; gap: 1rem; max-width: 80rem; margin: 0 auto; padding: 1rem 1.5rem; }
+.top { display: flex; width: 100%; align-items: center; justify-content: space-between; gap: 1rem; max-width: 80rem; margin: 0 auto; padding: 1rem 1.5rem; }
 .top h1 { display: flex; align-items: center; gap: 0.6rem; font-size: 1.5rem; font-weight: 800; }
 #logo { display: flex; gap: 0.2rem; font-size: 1rem; }
 .top nav { display: flex; gap: 0.5rem; }
@@ -53,19 +53,30 @@ button:disabled { cursor: default; }
   text-decoration: none;
 }
 .top nav > :hover { background: var(--raised); }
-.online-bar { max-width: 77rem; margin: 0 auto 0.5rem; padding: 0.5rem 1.1rem; border-radius: 2rem; background: var(--deep); }
+#sound-button { width: 2.75rem; padding: 0; justify-content: center; }
+#sound-button svg { width: 1.5rem; }
+#sound-button path { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+#sound-button[aria-pressed="true"] .muted, #sound-button[aria-pressed="false"] .waves { display: none; }
+body.is-online { --bar: 2.9rem; }
+.online-bar { max-width: 77rem; min-height: 2.4rem; margin: 0 auto 0.5rem; text-align: center; }
+#talk { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.4rem; }
+#talk button { min-height: 2.4rem; padding: 0 0.9rem; border-radius: 2rem; background: var(--deep); white-space: nowrap; }
+#talk button:hover:not(:disabled) { background: var(--raised); }
+#talk button:disabled { opacity: 0.45; }
 
 /* ---------- Game ---------- */
 
 .game { display: grid; grid-template-columns: 17rem minmax(0, 1fr) 17rem; gap: 1.75rem; max-width: 80rem; margin: 0 auto; padding: 0 1.5rem 1.5rem; }
 /* As wide as the height of the screen allows */
-.middle { width: 100%; max-width: calc((100dvh - 11.5rem) * 768 / 862); min-width: 20rem; justify-self: center; }
+.middle { width: 100%; max-width: calc((100dvh - 11.8rem - var(--bar, 0rem)) * 768 / 862); min-width: 20rem; justify-self: center; }
 .says { min-height: 4.6rem; text-align: center; }
 #message { color: var(--mine); font-size: clamp(1.5rem, 3vw, 2.1rem); font-weight: 800; line-height: 1.15; }
 #result { margin-top: 0.2rem; color: var(--soft); text-wrap: balance; }
 
-#clock { height: 6px; margin: 0 4.43% 0.75rem; border-radius: 3px; background: linear-gradient(var(--mine), var(--mine)) left / calc(var(--left) * 100%) 100% no-repeat var(--deep); }
-#clock[hidden] { display: block !important; visibility: hidden; }
+#clock { display: flex; align-items: center; gap: 0.6rem; height: 1.3rem; margin: 0 4.43% 0.4rem; color: var(--mine); font-weight: 800; }
+.time-bar { flex: 1; height: 6px; border-radius: 3px; background: linear-gradient(var(--mine), var(--mine)) left / calc(var(--left) * 100%) 100% no-repeat var(--deep); }
+#seconds { min-width: 1.3em; text-align: right; font-variant-numeric: tabular-nums; }
+#clock[hidden] { display: flex !important; visibility: hidden; }
 #clock.hurry { --mine: #ffd23f; }
 
 .board-box { position: relative; }
@@ -109,10 +120,15 @@ button:disabled { cursor: default; }
 
 /* ---------- Gates ---------- */
 
-.side { align-self: center; padding: 1rem; border: 2px solid var(--raised); border-radius: 1.2rem; }
+.side { position: relative; align-self: center; padding: 1rem; border: 2px solid var(--raised); border-radius: 1.2rem; }
 .side.active { border-color: var(--mine); }
 .name { display: flex; align-items: center; gap: 0.6rem; margin-bottom: 0.9rem; font-size: 1.25rem; }
-.name span { margin-left: auto; color: var(--soft); font-size: 1rem; }
+.name b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.name > span:last-child { margin-left: auto; color: var(--soft); font-size: 1rem; white-space: nowrap; }
+.points { display: flex; gap: 0.25rem; }
+.points i { width: 0.6rem; height: 0.6rem; border: 2px solid var(--mine); border-radius: 50%; }
+.points .won { background: var(--mine); }
+.bubble { position: absolute; z-index: 1; right: 0.8rem; bottom: calc(100% - 1.1rem); padding: 0.4rem 1rem; border-radius: 1.2rem 1.2rem 0 1.2rem; background: var(--mine); color: var(--ground); font-weight: 800; }
 .hand { display: grid; grid-template-columns: 1fr 1fr; gap: 0.6rem; }
 .hand button { padding: 0.7rem 0.4rem 0.5rem; border-radius: 0.9rem; background: none; opacity: 0.22; }
 .hand button b { display: block; font-weight: 700; }
@@ -138,13 +154,24 @@ dialog button { min-height: 3rem; padding: 0 1.1rem; border-radius: 0.8rem; back
 dialog button:hover { background: var(--one); color: var(--ground); }
 dialog button.plain { background: none; font-weight: 500; text-decoration: underline; }
 dialog button.plain:hover { background: none; color: var(--one); }
-.check { display: flex; align-items: center; gap: 0.6rem; min-height: 2.75rem; margin-top: 0.75rem; cursor: pointer; }
-.check input { width: 1.3rem; height: 1.3rem; accent-color: var(--one); }
+.hidden-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+#settings { margin: 0 0 1.1rem; padding: 0; border: 0; }
+#settings > label { display: flex; justify-content: space-between; }
+#time-text { color: var(--one); font-weight: 800; }
+#time { width: 100%; height: 2.2rem; margin: 0 0 0.4rem; accent-color: var(--one); }
+.targets { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.4rem; }
+.targets label { position: relative; }
+.targets input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.targets span { display: grid; place-items: center; min-height: 2.6rem; border: 2px solid var(--raised); border-radius: 0.8rem; font-size: 0.95rem; text-align: center; }
+.targets input:checked + span { border-color: var(--one); color: var(--one); font-weight: 800; }
+.targets input:focus-visible + span { outline: 3px solid var(--text); outline-offset: 2px; }
+#my-name { width: 100%; margin: 0.3rem 0 1rem; }
+#create-room { width: 100%; background: var(--one); color: var(--ground); text-align: center; }
 .keys { display: grid; grid-template-columns: auto 1fr; gap: 0.2rem 1rem; margin-bottom: 1rem; }
 .keys dt { font-weight: 800; }
 .row { display: grid; grid-template-columns: 1fr auto; gap: 0.3rem 0.5rem; margin: 1rem 0; }
 .row label { grid-column: 1 / 3; }
-.row input { min-width: 0; min-height: 3rem; padding: 0 0.8rem; border: 2px solid var(--soft); border-radius: 0.8rem; background: var(--ground); color: var(--text); font: inherit; }
+.row input, #my-name { min-width: 0; min-height: 3rem; padding: 0 0.8rem; border: 2px solid var(--soft); border-radius: 0.8rem; background: var(--ground); color: var(--text); font: inherit; }
 #code-input { text-transform: uppercase; letter-spacing: 0.2em; }
 #room-code { margin-left: 0.5rem; color: var(--one); font-size: 1.8rem; letter-spacing: 0.12em; }
 .small { color: var(--soft); font-size: 0.95rem; }
@@ -172,16 +199,25 @@ dialog button.plain:hover { background: none; color: var(--one); }
   .top { padding: 0.6rem 0.75rem; }
   .top h1 { font-size: 1.15rem; white-space: nowrap; }
   .top nav > * { min-height: 2.5rem; padding: 0 0.8rem; font-size: 0.95rem; white-space: nowrap; }
-  .online-bar { margin: 0 0.75rem 0.5rem; }
-  .middle { max-width: none; order: 1; }
-  .says { min-height: 3.9rem; }
+  /* Small enough to see both hands and the board without scrolling */
+  .middle { max-width: max(18rem, calc((100dvh - 23rem) * 768 / 862)); min-width: 0; order: 1; }
+  .says { min-height: 3.6rem; }
+  body { display: flex; flex-direction: column; }
+  .game { width: 100%; }
+  .is-online #online-bar { order: 1; margin: 0 0.75rem 0.75rem; }
+  .is-online #online-bar:has(#talk[hidden]) { order: 0; }
+  /* The other player's gates only show their names */
+  body[data-bottom="1"] #side-2 .gate, body[data-bottom="2"] #side-1 .gate { display: none; }
   #message { font-size: 1.4rem; }
   #result { font-size: 0.95rem; }
-  #clock { margin-bottom: 0.5rem; }
+  #clock { margin-bottom: 0.2rem; }
   .side { width: 100%; order: 0; padding: 0.5rem; }
   body[data-bottom="1"] #side-1, body[data-bottom="2"] #side-2 { order: 2; }
   .name { margin-bottom: 0.3rem; padding: 0 0.3rem; font-size: 1.05rem; }
-  .name span { font-size: 0.95rem; }
+  .name > span:last-child { font-size: 0.95rem; }
+  #talk button { padding: 0 0.6rem; font-size: 0.9rem; }
+  .top nav { gap: 0.35rem; }
+  .top nav #sound-button { width: 2.5rem; padding: 0; }
   .hand { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 0.3rem; }
   .hand button { padding: 0.45rem 0 0.3rem; border-radius: 0.7rem; }
   .hand button b { font-size: 0.85rem; }
