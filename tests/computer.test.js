@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createBoard, drop } from "../js/board.js";
 import { evaluate, generateCircuit } from "../js/circuits.js";
-import { digitOf } from "../js/game.js";
+import { createGame, digitOf, otherPlayer, takeTurn } from "../js/game.js";
 import { LEVELS, chooseColumn, chooseInputs, searchBestMove } from "../js/computer.js";
 import { createRandom, randomInt } from "../js/random.js";
 
@@ -58,6 +58,23 @@ test("alpha-beta picks the same move as plain minimax, with fewer positions", ()
     assert.equal(pruned.column, plain.column);
     assert.equal(pruned.score, plain.score);
     assert.ok(pruned.positions < plain.positions);
+  }
+});
+
+test("neither digit has an advantage: swapping who starts mirrors the game", () => {
+  function playEasyGame(seed, starter) {
+    const game = createGame(seed, starter);
+    while (!game.isOver) {
+      const column = chooseColumn(game.board, game.player, "easy");
+      const circuit = game.circuits[column];
+      takeTurn(game, column, chooseInputs(circuit, game.player, "easy", game.random));
+    }
+    return game;
+  }
+  for (let seed = 1; seed <= 20; seed++) {
+    const first = playEasyGame(seed, 1);
+    const second = playEasyGame(seed, 2);
+    assert.deepEqual(second.board, first.board.map((discs) => discs.map(otherPlayer)));
   }
 });
 
