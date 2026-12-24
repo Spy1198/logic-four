@@ -7,6 +7,7 @@
   <meta name="description" content="Four in a row, where a logic circuit decides if your disc falls.">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="css/style.css">
+  <script defer src="vendor/peerjs/peerjs.min.js"></script>
   <script type="module" src="js/main.js"></script>
 </head>
 <body>
@@ -18,6 +19,8 @@
       <button type="button" id="help-button">How to play</button>
     </nav>
   </header>
+
+  <p class="online-bar" id="online-bar" role="status" hidden></p>
 
   <main class="game">
     <section class="breadboard" aria-label="Board">
@@ -51,9 +54,36 @@
         <button value="medium">Computer, medium</button>
         <button value="hard">Computer, hard</button>
         <button value="two">Two players, one screen</button>
+        <button value="online">Play a friend online</button>
       </div>
       <button class="plain" value="">Cancel</button>
     </form>
+  </dialog>
+
+  <dialog id="online" aria-labelledby="online-title">
+    <h2 id="online-title">Play a friend online</h2>
+    <p id="online-status" role="status"></p>
+
+    <div id="online-choices">
+      <button type="button" id="create-room">Create a room</button>
+      <form id="join-form" class="row">
+        <label for="code-input">Or type your friend's code</label>
+        <input id="code-input" maxlength="5" autocomplete="off" autocapitalize="characters" spellcheck="false">
+        <button>Join</button>
+      </form>
+      <p class="small">You connect directly to each other, so your friend can see your IP address.</p>
+    </div>
+
+    <div id="room-info" hidden>
+      <p>Room code <strong id="room-code"></strong></p>
+      <div class="row">
+        <label for="room-link">Send this link to your friend</label>
+        <input id="room-link" readonly>
+        <button type="button" id="copy-link">Copy</button>
+      </div>
+    </div>
+
+    <button type="button" class="plain" id="close-online">Close</button>
   </dialog>
 
   <dialog id="help" aria-labelledby="help-title">

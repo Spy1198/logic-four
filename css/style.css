@@ -305,6 +305,31 @@ dialog a { color: var(--rail-blue); }
 .keys dt { font-weight: bold; }
 .keys dd { margin: 0; }
 
+.row { display: grid; grid-template-columns: 1fr auto; gap: 4px 8px; margin: 14px 0; }
+.row label { grid-column: 1 / 3; }
+.row input {
+  min-width: 0;
+  min-height: 48px;
+  padding: 0 12px;
+  border: 1px solid var(--ink);
+  border-radius: 6px;
+  background: #fff;
+  color: var(--ink);
+  font: 1rem var(--read-font);
+}
+#code-input { text-transform: uppercase; letter-spacing: 0.2em; }
+#room-code { font: bold 1.6rem var(--read-font); letter-spacing: 0.15em; margin-left: 8px; }
+.small { font-size: 0.875rem; }
+
+.online-bar {
+  max-width: 1080px;
+  margin: 0 auto 12px;
+  padding: 8px 14px;
+  border-radius: 6px;
+  background: var(--screen);
+  color: #e6f5ec;
+}
+
 /* ---------- Gate page ---------- */
 
 .gates { max-width: 1120px; margin: 0 auto; padding: 0 20px 32px; }
@@ -330,6 +355,7 @@ dialog a { color: var(--rail-blue); }
   .top p { display: none; }
   .top nav button, .top nav a { padding: 4px 9px; font-size: 0.9rem; }
   .top nav { gap: 6px; }
+  .online-bar { margin: 0 8px 8px; padding: 6px 10px; font-size: 0.9rem; }
   .game { grid-template-columns: minmax(0, 1fr); gap: 10px; padding: 0 8px 12px; }
   .breadboard, .scope { padding: 8px; }
   .breadboard { justify-self: center; }

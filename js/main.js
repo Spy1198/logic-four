@@ -3,9 +3,10 @@
 
 import { canDrop } from "./board.js";
 import { simplestSetting } from "./circuits.js";
-import { chooseColumn, chooseInputs } from "./computer.js";
+import { LEVELS, chooseColumn, chooseInputs } from "./computer.js";
 import { INPUT_NAMES, boardSvg, circuitSvg, discSvg, miniCircuitSvg } from "./draw.js";
-import { createGame, digitOf, takeTurn } from "./game.js";
+import { createGame, digitOf, otherPlayer, takeTurn } from "./game.js";
+import { cleanCode, createRoom, gameFromStart, isValidMove, joinRoom } from "./online.js";
 
 const HUMAN = 1;
 const COMPUTER = 2;
@@ -17,22 +18,30 @@ const MODE_NAMES = {
   medium: "Against the computer, medium",
   hard: "Against the computer, hard",
   two: "Two players",
+  online: "Online with a friend",
 };
 
 const page = (id) => document.getElementById(id);
 
 // Everything that can change while playing.
-let mode = "easy"; // "easy", "medium", "hard" or "two"
+let mode = "easy"; // "easy", "medium", "hard", "two" or "online"
 let game;
 let selected; // the picked column, or null
 let inputs; // the switch positions for the picked column
 let lastTry; // what takeTurn returned last, or null
+let shownTry; // the last try that was already animated
 let waiting; // true after your wrong try, until you press Continue
 let timer;
 
-function startGame() {
+// Only for online games.
+let room = null; // { send, close } from online.js
+let me = HUMAN; // the host is player 1, the guest is player 2
+let connected = false;
+let start; // { seed, starter, moves }: enough to rebuild the game
+
+function startGame(newGame = createGame(Date.now())) {
   clearTimeout(timer);
-  game = createGame(Date.now());
+  game = newGame;
   selected = null;
   inputs = [];
   lastTry = null;
@@ -42,9 +51,10 @@ function startGame() {
 
 // ---------- Playing ----------
 
-const againstComputer = () => mode !== "two";
+const againstComputer = () => mode in LEVELS;
 const isComputerTurn = () => againstComputer() && game.player === COMPUTER;
-const canChoose = () => !game.isOver && !isComputerTurn();
+const isFriendTurn = () => mode === "online" && (game.player !== me || !connected);
+const canChoose = () => !game.isOver && !isComputerTurn() && !isFriendTurn();
 
 function selectColumn(column) {
   if (!canChoose() || !canDrop(game.board, column)) return;
@@ -64,6 +74,11 @@ function flipInput(index) {
 }
 
 function playSelected() {
+  if (mode === "online") {
+    const move = { type: "move", turn: game.turn, column: selected, inputs };
+    start.moves.push(move);
+    room.send(move);
+  }
   lastTry = takeTurn(game, selected, inputs);
   selected = null;
   showAll();
@@ -71,7 +86,7 @@ function playSelected() {
 
 // The big button: Drop, Continue or New game.
 function pressMainButton() {
-  if (game.isOver) return openNewGame();
+  if (game.isOver) return mode === "online" ? askRematch() : openNewGame();
   if (waiting) {
     waiting = false;
     return computerPicks();
@@ -97,9 +112,180 @@ function computerPicks() {
   timer = setTimeout(playSelected, COMPUTER_SETS_INPUTS);
 }
 
+// ---------- Online ----------
+
+const STATUS_TEXTS = {
+  opening: "Opening a room...",
+  joining: "Connecting to your friend...",
+  waiting: "Waiting for your friend to join.",
+  connected: "Connected.",
+  "wrong-code": "No open room has this code. Check it and try again.",
+  full: "This room is full. Two players are already in it.",
+  failed: "Can't connect. Check your internet. Some networks block direct connections.",
+};
+
+function showOnlineStatus(status) {
+  let text = STATUS_TEXTS[status];
+  if (status === "left") {
+    text = me === 1
+      ? "Your friend left. Keep this page open: they can come back with the same link."
+      : "Your friend left. If they are still there, reload this page to come back.";
+  }
+  page("online-status").textContent = text;
+  // The code stays visible, also when the window with the link is closed.
+  const code = status === "waiting" ? ` Room code: ${page("room-code").textContent}` : "";
+  page("online-bar").textContent = text + code;
+  page("online-bar").hidden = mode !== "online";
+}
+
+function openOnline() {
+  leaveRoom();
+  page("online-status").textContent = "";
+  page("room-info").hidden = true;
+  page("online-choices").hidden = false;
+  if (!page("online").open) page("online").showModal();
+}
+
+function leaveRoom() {
+  room?.close();
+  room = null;
+  connected = false;
+  page("online-bar").hidden = true;
+  setRoomInAddress(null);
+}
+
+// Keeping the code in the address lets the guest reload the page.
+function setRoomInAddress(code) {
+  const address = new URL(location.href);
+  if (code) address.searchParams.set("room", code);
+  else address.searchParams.delete("room");
+  history.replaceState(null, "", address);
+}
+
+function hostGame() {
+  mode = "online";
+  me = 1;
+  startAsHost(1);
+  page("online-choices").hidden = true;
+  showOnlineStatus("opening");
+  if (!globalThis.Peer) return onlineFailed("failed");
+
+  room = createRoom({
+    onCode(code) {
+      const link = new URL(location.href);
+      link.search = `?room=${code}`;
+      page("room-code").textContent = code;
+      page("room-link").value = link.href;
+      page("copy-link").textContent = "Copy";
+      page("room-info").hidden = false;
+    },
+    onStatus: hostStatus,
+    onMessage(message) {
+      if (message.type === "move") receiveMove(message);
+      if (message.type === "rematch" && game.isOver) askRematch();
+    },
+  });
+}
+
+function hostStatus(status) {
+  if (status === "failed") return onlineFailed(status);
+  connected = status === "connected";
+  showOnlineStatus(status);
+  if (connected) {
+    page("online").close();
+    sendStart(); // also after a reload: the moves so far are included
+  }
+  showAll();
+}
+
+function startAsHost(starter) {
+  start = { seed: Date.now(), starter, moves: [] };
+  startGame(createGame(start.seed, starter));
+}
+
+function sendStart() {
+  room.send({ type: "start", ...start });
+}
+
+function joinGame(code) {
+  mode = "online";
+  me = 2;
+  startGame(); // an empty board until the host sends the real game
+  page("online-choices").hidden = true;
+  showOnlineStatus("joining");
+  if (!globalThis.Peer) return onlineFailed("failed");
+
+  setRoomInAddress(code);
+  room = joinRoom(code, getGuestId(), {
+    onStatus(status) {
+      connected = status === "connected";
+      if (connected) page("online").close();
+      if (connected || status === "left") showOnlineStatus(status);
+      else onlineFailed(status);
+      showAll();
+    },
+    onMessage(message) {
+      if (message.type === "start") receiveStart(message);
+      if (message.type === "move") receiveMove(message);
+    },
+  });
+}
+
+// Back to the choices, with the reason.
+function onlineFailed(status) {
+  openOnline();
+  showOnlineStatus(status);
+}
+
+// A random name for this tab. It stays the same when the page is reloaded.
+function getGuestId() {
+  let id = sessionStorage.getItem("guestId");
+  if (!id) {
+    id = String(Math.random()).slice(2);
+    sessionStorage.setItem("guestId", id);
+  }
+  return id;
+}
+
+function receiveStart(message) {
+  const received = gameFromStart(message);
+  if (!received) return;
+  start = { seed: message.seed, starter: message.starter, moves: received.moves };
+  startGame(received.game);
+  lastTry = received.lastTry;
+  showAll();
+}
+
+function receiveMove(move) {
+  if (!isValidMove(game, move, otherPlayer(me))) return;
+  start.moves.push(move);
+  lastTry = takeTurn(game, move.column, move.inputs);
+  showAll();
+}
+
+// The host starts the rematch. The guest asks for it.
+function askRematch() {
+  if (!connected) return;
+  if (me === 2) return room.send({ type: "rematch" });
+  startAsHost(otherPlayer(start.starter));
+  sendStart();
+}
+
+async function copyLink() {
+  const link = page("room-link");
+  link.select();
+  try {
+    await navigator.clipboard.writeText(link.value);
+    page("copy-link").textContent = "Copied";
+  } catch {
+    page("copy-link").textContent = "Press Ctrl+C";
+  }
+}
+
 // ---------- Showing ----------
 
 function playerName(player) {
+  if (mode === "online") return player === me ? "You" : "Friend";
   if (!againstComputer()) return `Player ${player}`;
   return player === HUMAN ? "You" : "Computer";
 }
@@ -146,8 +332,9 @@ function showColumns() {
 }
 
 function showBoard() {
-  // Only the newest disc falls, and only right after it was dropped.
-  const justDropped = selected === null ? lastTry : null;
+  // Only the newest disc falls, and only the first time it is shown.
+  const justDropped = lastTry !== shownTry ? lastTry : null;
+  shownTry = lastTry;
   page("board").innerHTML = boardSvg(game.board, {
     selected,
     falling: justDropped,
@@ -191,15 +378,18 @@ function nextText() {
   }
   if (game.isOver) return "The board is full. It is a draw.";
   if (isComputerTurn()) return "";
-  const who = againstComputer() ? "Your turn" : `Player ${game.player}'s turn`;
+  if (mode === "online" && !connected) return "";
+  if (isFriendTurn()) return "Your friend is thinking.";
+  const who = mode !== "two" ? "Your turn" : `Player ${game.player}'s turn`;
   return `${who}: pick a column.`;
 }
 
 function showControls() {
   showSwitches();
   const button = page("main-button");
-  const ready = game.isOver || waiting || (canChoose() && selected !== null);
-  if (game.isOver) button.textContent = "New game";
+  const canRestart = game.isOver && (mode !== "online" || connected);
+  const ready = canRestart || waiting || (canChoose() && selected !== null);
+  if (game.isOver) button.textContent = mode === "online" ? "Rematch" : "New game";
   else if (waiting) button.textContent = "Continue";
   else button.textContent = "Drop";
   // aria-disabled keeps the keyboard focus on the button.
@@ -285,11 +475,35 @@ page("main-button").addEventListener("click", pressMainButton);
 page("new-game-button").addEventListener("click", openNewGame);
 page("help-button").addEventListener("click", () => page("help").showModal());
 page("new-game").addEventListener("close", (event) => {
-  if (!event.target.returnValue) return; // cancelled
-  mode = event.target.returnValue;
+  const choice = event.target.returnValue;
+  if (!choice) return; // cancelled
+  if (choice === "online") return openOnline();
+  leaveRoom();
+  mode = choice;
   startGame();
+});
+page("create-room").addEventListener("click", hostGame);
+page("join-form").addEventListener("submit", (event) => {
+  event.preventDefault();
+  const code = cleanCode(page("code-input").value);
+  if (code) joinGame(code);
+  else page("online-status").textContent = STATUS_TEXTS["wrong-code"];
+});
+page("copy-link").addEventListener("click", copyLink);
+page("close-online").addEventListener("click", () => page("online").close());
+// Tell the other player at once when this page is closed or reloaded.
+window.addEventListener("pagehide", () => room?.close());
+// Coming back with the browser's Back button: connect again.
+window.addEventListener("pageshow", (event) => {
+  if (event.persisted && room) location.reload();
 });
 document.addEventListener("keydown", pressKey);
 
 startGame();
-openNewGame();
+const invitation = cleanCode(new URL(location.href).searchParams.get("room"));
+if (invitation) {
+  page("online").showModal();
+  joinGame(invitation);
+} else {
+  openNewGame();
+}

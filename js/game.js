@@ -6,13 +6,15 @@ import { createRandom } from "./random.js";
 import { COLUMN_DIFFICULTY, evaluateWires, generateCircuit } from "./circuits.js";
 import { canDrop, createBoard, drop, findWin, isFull } from "./board.js";
 
-export function createGame(seed) {
+// starter: the player who moves first. In a local game that is player 1.
+export function createGame(seed, starter = 1) {
   const random = createRandom(seed);
   return {
     random,
     board: createBoard(),
     circuits: COLUMN_DIFFICULTY.map((level) => generateCircuit(random, level)),
-    player: 1, // whose turn it is: 1 or 2
+    player: starter, // whose turn it is: 1 or 2
+    turn: 0, // how many turns have been played
     winner: null, // 1 or 2 when somebody has won
     winningCells: null, // the four winning cells
     isOver: false,
@@ -48,6 +50,7 @@ export function takeTurn(game, column, inputs) {
 
   // The column gets a new circuit after every turn.
   game.circuits[column] = generateCircuit(game.random, COLUMN_DIFFICULTY[column]);
+  game.turn++;
   if (!game.isOver) game.player = otherPlayer(player);
 
   return {
