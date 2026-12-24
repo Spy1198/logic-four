@@ -6,8 +6,15 @@
   <title>Logic Four</title>
   <meta name="description" content="Four in a row, where a logic gate decides whose disc falls.">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <meta name="theme-color" content="#08010f">
+  <meta property="og:title" content="Logic Four">
+  <meta property="og:description" content="Four in a row with logic gates. Play the computer or a friend online.">
+  <meta property="og:image" content="https://spy1198.github.io/logic-four/docs/screenshot.png">
   <link rel="stylesheet" href="css/style.css">
   <script type="module" src="js/main.js"></script>
+  <script type="module" src="js/app.js"></script>
 </head>
 <body>
   <header class="top">
@@ -68,13 +75,17 @@
         </div>
       </fieldset>
       <div class="mode-choices" id="modes">
-        <button value="easy">Computer, easy</button>
+        <button value="easy" autofocus>Computer, easy</button>
         <button value="medium">Computer, medium</button>
         <button value="hard">Computer, hard</button>
         <button value="two">Two players, one screen</button>
         <button value="online">Play a friend online</button>
       </div>
-      <button class="plain" value="">Cancel</button>
+      <div class="last-row">
+        <button class="plain" value="">Cancel</button>
+        <button type="button" id="install-button" hidden>Install the app</button>
+        <button type="button" id="update-button" hidden>Update the game</button>
+      </div>
     </form>
   </dialog>
 

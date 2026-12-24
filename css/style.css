@@ -160,6 +160,7 @@ dialog li { margin-bottom: 0.3rem; }
 dialog button { min-height: 3rem; padding: 0 1.1rem; border-radius: 0.8rem; background: var(--raised); text-align: left; font-weight: 700; }
 dialog button:hover { background: var(--one); color: var(--ground); }
 dialog button.plain { background: none; font-weight: 500; text-decoration: underline; }
+.last-row { display: flex; justify-content: space-between; margin-top: 0.6rem; }
 dialog button.plain:hover { background: none; color: var(--one); }
 .hidden-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 #settings { margin: 0 0 1.1rem; padding: 0; border: 0; }

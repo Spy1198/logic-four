@@ -1,5 +1,9 @@
 # Logic Four
 
+**[Play it here](https://spy1198.github.io/logic-four/)** on a computer or a phone. No account needed.
+
+![The board, with inputs above it and the gates of both players](docs/screenshot.png)
+
 Four in a row with logic gates. Player 1 plays the digit 1 and player 2 plays the
 digit 0. Your gate decides which digit falls.
 
@@ -40,6 +44,12 @@ because browsers only load JavaScript modules from a web server.
 Run the tests with `node --test`. Run the measurements with
 `node scripts/measure.js` (this takes a few minutes).
 
+The game can be installed as an app: use "Install the app" in the start window,
+or "Add to Home screen" in the browser menu. Playing the computer works offline.
+
+After changing the game, run `node scripts/update-files.js`. It writes a new file
+list into `sw.js`, so players get the new version. The tests fail if you forget.
+
 ## The files
 
 | File | What it does |
@@ -55,6 +65,8 @@ Run the tests with `node --test`. Run the measurements with
 | `js/match.js` | Time for a turn, wins needed and the score |
 | `js/sounds.js` | Short sounds, made in the browser |
 | `js/draw.js` | Draws gates, inputs, discs and the board as SVG |
+| `js/app.js` | Installing the game, and new versions |
+| `sw.js` | Keeps a copy, so the game opens without internet |
 | `js/main.js` | The game page: buttons, keys and messages |
 | `js/gates-page.js` | The page with the truth tables |
 

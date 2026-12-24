@@ -6,6 +6,10 @@ import { canDrop, createBoard, drop, findWin, isFull } from "./board.js";
 import { GATES, dealHand, dealInput, dealInputs, inputsOfColumn } from "./gates.js";
 import { createRandom } from "./random.js";
 
+// Two players need the same rules. Add 1 when a change here, in board.js,
+// gates.js or random.js makes the same moves give another game.
+export const RULES = 1;
+
 // starter: the player who moves first. In a local game that is player 1.
 export function createGame(seed, starter = 1) {
   const random = createRandom(seed);

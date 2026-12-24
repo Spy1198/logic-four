@@ -4,7 +4,7 @@
 // and it does not know the rules: those stay in game.js.
 //
 // Messages between the players:
-//   host  -> guest  { type: "start", seed, starter, moves, match, name }
+//   host  -> guest  { type: "start", seed, starter, moves, match, name, rules }
 //   both            { type: "move", turn, place, column }
 //   both            { type: "say", index }   (one of the ready-made messages)
 //   guest -> host   { type: "hello", name }

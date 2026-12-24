@@ -4,7 +4,7 @@
 import { COLUMNS, canDrop } from "./board.js";
 import { LEVELS, chooseMove } from "./computer.js";
 import { boardSvg, discSvg, gateSvg, inputsSvg, socketsSvg } from "./draw.js";
-import { createGame, digitOf, otherPlayer, takeTurn } from "./game.js";
+import { RULES, createGame, digitOf, otherPlayer, takeTurn } from "./game.js";
 import { GATES, HAND_SIZE } from "./gates.js";
 import { MAX_SECONDS, createMatch, matchWinner, nextMatch, scoreAfter } from "./match.js";
 import { cleanName, createRoom, gameFromStart, isValidMove, joinRoom } from "./online.js";
@@ -182,6 +182,7 @@ const STATUS_TEXTS = {
   joining: "Connecting to your friend...",
   waiting: "Waiting for your friend to join.",
   connected: "Connected.",
+  "other-version": "You and your friend have different versions of the game. Both reload the page and try again.",
   "wrong-code": "No open room has this code. Check it and try again.",
   full: "This room is full. Two players are already in it.",
   failed: "Can't connect. Check your internet and try again.",
@@ -271,7 +272,7 @@ function startAsHost(starter) {
 }
 
 function sendStart() {
-  room.send({ type: "start", ...start, match, name: readName() });
+  room.send({ type: "start", ...start, match, name: readName(), rules: RULES });
 }
 
 function joinGame(code) {
@@ -318,6 +319,7 @@ function getGuestId() {
 }
 
 function receiveStart(message) {
+  if (message.rules !== RULES) return onlineFailed("other-version");
   const received = gameFromStart(message);
   if (!received) return;
   match = received.match;
