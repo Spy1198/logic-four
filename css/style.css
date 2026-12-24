@@ -293,6 +293,29 @@ dialog button {
 dialog button:hover { background: #e2efe6; }
 dialog button.plain { margin-top: 12px; border-color: transparent; background: transparent; text-decoration: underline; }
 
+dialog h3 { margin: 0 0 6px; font-size: 1rem; }
+dialog ol { margin: 0 0 14px; padding-left: 1.3em; }
+dialog li { margin-bottom: 4px; }
+dialog a { color: var(--rail-blue); }
+.keys { display: grid; grid-template-columns: auto 1fr; gap: 4px 16px; margin: 0 0 16px; }
+.keys dt { font-weight: bold; }
+.keys dd { margin: 0; }
+
+/* ---------- Gate page ---------- */
+
+.gates { max-width: 1120px; margin: 0 auto; padding: 0 20px 32px; }
+.gates-intro { max-width: 60ch; margin: 0 0 16px; color: #fff; }
+.gate-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(235px, 1fr)); gap: 16px; }
+.gate-card { padding: 16px; border-radius: 8px; background: var(--plate); }
+.gate-card h2 { margin: 0; font-size: 1.3rem; }
+.gate-card p { min-height: 2.8em; margin: 0 0 10px; }
+.gate-card svg { width: 100%; border-radius: 8px; background: var(--screen); }
+.gate-card .gate text { display: none; }
+.gate-card table { width: 100%; margin-top: 10px; border-collapse: collapse; font-family: var(--read-font); text-align: center; }
+.gate-card th, .gate-card td { padding: 4px; border-bottom: 1px solid var(--case-dark); }
+.gate-card th:last-child, .gate-card td:last-child { border-left: 2px solid var(--ink); }
+.gate-card .out-1 { background: var(--screen); color: var(--signal); font-weight: bold; }
+
 /* ---------- Phone ---------- */
 
 @media (max-width: 760px) {
@@ -306,7 +329,13 @@ dialog button.plain { margin-top: 12px; border-color: transparent; background: t
   .breadboard, .scope { padding: 8px; }
   .breadboard { justify-self: center; }
   .channels { padding-bottom: 6px; }
-  .channel { padding: 2px 6px; }
+  .channels { gap: 4px; }
+  .channel { gap: 5px; padding: 2px 5px; }
+  .channel span { font-size: 0.75rem; }
+  .gates { padding: 0 8px 20px; }
+  .gate-list { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+  .gate-card { padding: 10px; }
+  .gate-card p { min-height: 4.2em; }
   .disc-icon { width: 28px; height: 28px; }
   .columns { padding: 6px 0; }
   .columns button { height: 48px; margin: 0 1px; }

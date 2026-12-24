@@ -15,6 +15,7 @@
     <p id="mode-name"></p>
     <nav>
       <button type="button" id="new-game-button">New game</button>
+      <button type="button" id="help-button">How to play</button>
     </nav>
   </header>
 
@@ -49,6 +50,28 @@
         <button value="two">Two players, one screen</button>
       </div>
       <button class="plain" value="">Cancel</button>
+    </form>
+  </dialog>
+
+  <dialog id="help" aria-labelledby="help-title">
+    <form method="dialog">
+      <h2 id="help-title">How to play</h2>
+      <ol>
+        <li>Pick a column. Its circuit appears on the screen.</li>
+        <li>Set the inputs to 0 or 1 so that the circuit's output is 1.</li>
+        <li>Press Drop. Output 1: your disc falls. Output 0: you lose the turn.</li>
+        <li>Four discs in a row win: across, up or diagonal.</li>
+      </ol>
+      <p>After Drop, a thick solid wire carries a 1 and a thin dashed wire carries a 0.
+        The column then gets a new circuit. The centre column has the hardest ones.</p>
+      <p><a href="gates.html" target="_blank">See every gate and its truth table</a> (opens a new tab)</p>
+      <h3>Keyboard</h3>
+      <dl class="keys">
+        <dt>1 to 7, or arrows</dt><dd>pick a column</dd>
+        <dt>A B C D</dt><dd>flip an input</dd>
+        <dt>Enter</dt><dd>Drop or Continue</dd>
+      </dl>
+      <button>Close</button>
     </form>
   </dialog>
 </body>

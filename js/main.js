@@ -2,6 +2,7 @@
 // and shows the result. The rules themselves are in game.js.
 
 import { canDrop } from "./board.js";
+import { simplestSetting } from "./circuits.js";
 import { chooseColumn, chooseInputs } from "./computer.js";
 import { INPUT_NAMES, boardSvg, circuitSvg, discSvg, miniCircuitSvg } from "./draw.js";
 import { createGame, takeTurn } from "./game.js";
@@ -165,9 +166,11 @@ function showCircuit() {
 }
 
 function resultText() {
-  return lastTry.success
-    ? "Output 1, the disc falls."
-    : "Output 0, turn lost.";
+  if (lastTry.success) return "Output 1, the disc falls.";
+  const answer = simplestSetting(lastTry.circuit)
+    .map((bit, index) => `${INPUT_NAMES[index]}=${bit}`)
+    .join("\u00a0"); // a space that does not break the line
+  return `Output 0, turn lost. This works: ${answer}.`;
 }
 
 function nextText() {
@@ -267,6 +270,7 @@ page("switches").addEventListener("click", (event) => {
 });
 page("main-button").addEventListener("click", pressMainButton);
 page("new-game-button").addEventListener("click", openNewGame);
+page("help-button").addEventListener("click", () => page("help").showModal());
 page("new-game").addEventListener("close", (event) => {
   if (!event.target.returnValue) return; // cancelled
   mode = event.target.returnValue;
