@@ -61,6 +61,7 @@ button[aria-disabled="true"] { cursor: default; }
   color: #fff;
 }
 .top h1 { margin: 0; font-size: 1.8rem; line-height: 1.1; }
+.top h1 .disc-icon { width: 0.85em; height: 0.85em; margin-left: 4px; vertical-align: -0.08em; }
 .top p { margin: 0; }
 .top nav { display: flex; gap: 8px; margin-left: auto; }
 .top nav button, .top nav a {
@@ -160,7 +161,7 @@ button[aria-disabled="true"] { cursor: default; }
 
 .disc circle { stroke: #1b1c18; stroke-width: 3; }
 .disc .disc-ring { fill: none; stroke-width: 2; opacity: 0.45; }
-.disc path { fill: none; stroke: #1b1c18; stroke-width: 7; stroke-linejoin: round; stroke-linecap: round; }
+.disc path { fill: none; stroke: #1b1c18; stroke-width: 9; stroke-linejoin: round; stroke-linecap: round; }
 .disc-1 { fill: var(--channel-1); }
 .disc-2 { fill: var(--channel-2); }
 .win circle { fill: none; stroke: var(--rail-red); stroke-width: 10; }
@@ -199,7 +200,10 @@ button[aria-disabled="true"] { cursor: default; }
   background-position: center;
 }
 .screen p { margin: 0; }
+.screen-top { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 12px; }
 .screen-title { font-weight: bold; }
+.target { display: flex; align-items: center; gap: 6px; }
+.target .disc-icon { width: 26px; height: 26px; }
 .screen-circuit { display: grid; flex: 1; place-items: center; padding: 8px 0; }
 .screen-message { min-height: 4.2em; }
 
@@ -322,9 +326,10 @@ dialog a { color: var(--rail-blue); }
   :root { --other-height: 460px; }
   .top { padding: 10px 12px 8px; gap: 2px 12px; }
   .top { align-items: center; }
-  .top h1 { font-size: 1.4rem; }
+  .top h1 { font-size: 1.15rem; }
   .top p { display: none; }
-  .top nav button, .top nav a { padding: 4px 10px; }
+  .top nav button, .top nav a { padding: 4px 9px; font-size: 0.9rem; }
+  .top nav { gap: 6px; }
   .game { grid-template-columns: minmax(0, 1fr); gap: 10px; padding: 0 8px 12px; }
   .breadboard, .scope { padding: 8px; }
   .breadboard { justify-self: center; }

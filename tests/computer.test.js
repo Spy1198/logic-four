@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createBoard, drop } from "../js/board.js";
 import { evaluate, generateCircuit } from "../js/circuits.js";
+import { digitOf } from "../js/game.js";
 import { LEVELS, chooseColumn, chooseInputs, searchBestMove } from "../js/computer.js";
 import { createRandom, randomInt } from "../js/random.js";
 
@@ -30,14 +31,17 @@ for (const level of Object.keys(LEVELS)) {
     assert.equal(chooseColumn(boardAfter([5, 1, 5, 1, 5, 1]), 1, level), 5);
   });
 
-  test(`${level} gets circuits wrong about as often as its setting says`, () => {
+  test(`${level} aims for its own digit and misses as often as its setting says`, () => {
     const random = createRandom(11);
     const circuit = generateCircuit(random, "centre");
-    let mistakes = 0;
-    for (let i = 0; i < 5000; i++) {
-      if (evaluate(circuit, chooseInputs(circuit, level, random)) === 0) mistakes++;
+    for (const player of [1, 2]) {
+      let mistakes = 0;
+      for (let i = 0; i < 5000; i++) {
+        const inputs = chooseInputs(circuit, player, level, random);
+        if (evaluate(circuit, inputs) !== digitOf(player)) mistakes++;
+      }
+      assert.ok(Math.abs(mistakes / 5000 - LEVELS[level].mistakeRate) < 0.03);
     }
-    assert.ok(Math.abs(mistakes / 5000 - LEVELS[level].mistakeRate) < 0.03);
   });
 }
 

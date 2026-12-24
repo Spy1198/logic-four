@@ -2,6 +2,7 @@
 // Nothing here changes the game. Each function takes data, returns a string.
 
 import { COLUMNS, ROWS } from "./board.js";
+import { digitOf } from "./game.js";
 
 export const INPUT_NAMES = ["A", "B", "C", "D"];
 
@@ -39,7 +40,7 @@ function gateSvg(type, x, y) {
     : "";
   return `<g class="gate" transform="translate(${x} ${y})">
     <path d="${shape.path}"/>${bubble}
-    <text x="22" y="-26">${type}</text>
+    <text x="22" y="${type === "NOT" ? -20 : -26}">${type}</text>
   </g>`;
 }
 
@@ -179,14 +180,14 @@ export function singleGateSvg(type) {
 
 const CELL = 100;
 
-// Player 1 has a square wave, player 2 a sine wave, like two scope channels.
-const DISC_MARKS = {
-  1: "M-24,12 H-12 V-12 H4 V12 H18 V-12 H25",
-  2: "M-26,0 C-18,-26 -8,-26 0,0 S18,26 26,0",
+// Player 1's discs show a 1, player 2's discs show a 0.
+const DISC_DIGITS = {
+  1: "M-11,-11 L2,-20 V19 M-11,19 H15",
+  2: "M0,-20 C18,-20 18,20 0,20 C-18,20 -18,-20 0,-20 Z",
 };
 
 function discShape(player) {
-  return `<circle r="42"/><circle class="disc-ring" r="34"/><path d="${DISC_MARKS[player]}"/>`;
+  return `<circle r="42"/><circle class="disc-ring" r="34"/><path d="${DISC_DIGITS[player]}"/>`;
 }
 
 export function discSvg(player) {
@@ -256,6 +257,6 @@ export function boardSvg(board, { selected, falling, winningCells }) {
 
 function describeBoard(board) {
   const columns = board.map((discs, index) =>
-    `Column ${index + 1}: ${discs.length ? discs.map((p) => `player ${p}`).join(", ") : "empty"}`);
+    `Column ${index + 1}: ${discs.length ? discs.map(digitOf).join(", ") : "empty"}`);
   return `Board, each column from the bottom up. ${columns.join(". ")}.`;
 }

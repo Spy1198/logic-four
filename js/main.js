@@ -5,7 +5,7 @@ import { canDrop } from "./board.js";
 import { simplestSetting } from "./circuits.js";
 import { chooseColumn, chooseInputs } from "./computer.js";
 import { INPUT_NAMES, boardSvg, circuitSvg, discSvg, miniCircuitSvg } from "./draw.js";
-import { createGame, takeTurn } from "./game.js";
+import { createGame, digitOf, takeTurn } from "./game.js";
 
 const HUMAN = 1;
 const COMPUTER = 2;
@@ -92,7 +92,7 @@ function pressMainButton() {
 // First show which column and inputs the computer picked, then drop.
 function computerPicks() {
   selected = chooseColumn(game.board, COMPUTER, mode);
-  inputs = chooseInputs(game.circuits[selected], mode, game.random);
+  inputs = chooseInputs(game.circuits[selected], COMPUTER, mode, game.random);
   showAll();
   timer = setTimeout(playSelected, COMPUTER_SETS_INPUTS);
 }
@@ -106,11 +106,21 @@ function playerName(player) {
 
 function showAll() {
   page("mode-name").textContent = MODE_NAMES[mode];
+  showTarget();
   showChannels();
   showColumns();
   showBoard();
   showCircuit();
   showControls();
+}
+
+const needs = (player) => (playerName(player) === "You" ? "need" : "needs");
+
+// Which digit the player whose turn it is needs. Always on the screen.
+function showTarget() {
+  const player = game.player;
+  page("target").innerHTML = game.isOver ? "" :
+    `${playerName(player)} ${needs(player)} ${digitOf(player)} ${discSvg(player)}`;
 }
 
 function showChannels() {
@@ -137,7 +147,7 @@ function showColumns() {
 
 function showBoard() {
   // Only the newest disc falls, and only right after it was dropped.
-  const justDropped = selected === null && lastTry?.success ? lastTry : null;
+  const justDropped = selected === null ? lastTry : null;
   page("board").innerHTML = boardSvg(game.board, {
     selected,
     falling: justDropped,
@@ -153,7 +163,7 @@ function showCircuit() {
     page("circuit").innerHTML = circuitSvg(game.circuits[selected], inputs);
     page("message").textContent = isComputerTurn()
       ? "The computer has set its inputs."
-      : "Set the inputs so the output is 1, then press Drop.";
+      : `Set the inputs so the output is ${digitOf(game.player)}, then press Drop.`;
   } else if (lastTry) {
     page("screen-title").textContent = `${playerName(lastTry.player)}, column ${lastTry.column + 1}`;
     page("circuit").innerHTML = circuitSvg(lastTry.circuit, lastTry.inputs, lastTry.wires);
@@ -166,11 +176,13 @@ function showCircuit() {
 }
 
 function resultText() {
-  if (lastTry.success) return "Output 1, the disc falls.";
-  const answer = simplestSetting(lastTry.circuit)
+  const { output, player, circuit, success } = lastTry;
+  if (success) return `Output ${output}: a ${output} falls.`;
+  const needed = digitOf(player);
+  const answer = simplestSetting(circuit, needed)
     .map((bit, index) => `${INPUT_NAMES[index]}=${bit}`)
     .join("\u00a0"); // a space that does not break the line
-  return `Output 0, turn lost. This works: ${answer}.`;
+  return `Output ${output}: a ${output} falls, not a ${needed}. This gives a ${needed}: ${answer}.`;
 }
 
 function nextText() {
@@ -258,6 +270,7 @@ function openNewGame() {
   page("new-game").showModal();
 }
 
+page("logo").innerHTML = discSvg(1) + discSvg(2);
 makeColumnButtons();
 page("board").addEventListener("click", clickBoard);
 page("circuit").addEventListener("click", (event) => {

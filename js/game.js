@@ -1,4 +1,5 @@
 // One game: the board, the seven circuits and whose turn it is.
+// Player 1 plays the digit 1 and player 2 plays the digit 0.
 // This file never touches the page.
 
 import { createRandom } from "./random.js";
@@ -22,8 +23,14 @@ export function otherPlayer(player) {
   return player === 1 ? 2 : 1;
 }
 
-// One full turn: test the inputs on the column's circuit and, if the
-// output is 1, drop the disc. Returns what happened, so it can be shown.
+// The digit a player needs: 1 for player 1, 0 for player 2.
+export function digitOf(player) {
+  return player === 1 ? 1 : 0;
+}
+
+// One full turn. The output of the circuit IS the disc that falls: a 1 is a
+// disc for player 1 and a 0 is a disc for player 2, whoever's turn it is.
+// Returns what happened, so it can be shown.
 export function takeTurn(game, column, inputs) {
   if (game.isOver) throw new Error("The game is over");
   if (!canDrop(game.board, column)) throw new Error(`Column ${column} is full`);
@@ -31,19 +38,22 @@ export function takeTurn(game, column, inputs) {
   const player = game.player;
   const circuit = game.circuits[column];
   const wires = evaluateWires(circuit, inputs);
-  const success = wires.at(-1) === 1;
+  const output = wires.at(-1);
 
-  let row = null;
-  if (success) {
-    row = drop(game.board, column, player);
-    game.winningCells = findWin(game.board, column);
-    if (game.winningCells) game.winner = player;
-    game.isOver = game.winner !== null || isFull(game.board);
-  }
+  const owner = output === digitOf(player) ? player : otherPlayer(player);
+  const row = drop(game.board, column, owner);
+  game.winningCells = findWin(game.board, column);
+  if (game.winningCells) game.winner = owner;
+  game.isOver = game.winner !== null || isFull(game.board);
 
-  // The column gets a new circuit after every try, right or wrong.
+  // The column gets a new circuit after every turn.
   game.circuits[column] = generateCircuit(game.random, COLUMN_DIFFICULTY[column]);
   if (!game.isOver) game.player = otherPlayer(player);
 
-  return { player, column, row, circuit, inputs: [...inputs], wires, success };
+  return {
+    player, // who pressed Drop
+    owner, // whose disc fell
+    success: owner === player,
+    column, row, circuit, inputs: [...inputs], wires, output,
+  };
 }

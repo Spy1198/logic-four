@@ -1,13 +1,14 @@
 // The computer player: minimax search with alpha-beta pruning.
 // This file never touches the page.
 
-import { allSettings, evaluate } from "./circuits.js";
+import { settingsFor } from "./circuits.js";
 import { LINES, canDrop, drop, findWin, isFull, undo } from "./board.js";
-import { otherPlayer } from "./game.js";
+import { digitOf, otherPlayer } from "./game.js";
 import { randomItem } from "./random.js";
 
 // depth: how many discs ahead it looks.
 // mistakeRate: how often it gets a circuit wrong (0.4 = 40 % of its tries).
+// A mistake drops the opponent's digit.
 export const LEVELS = {
   easy: { depth: 2, mistakeRate: 0.4 },
   medium: { depth: 4, mistakeRate: 0.2 },
@@ -29,9 +30,9 @@ export function scoreBoard(board, me) {
     let mine = 0;
     let theirs = 0;
     for (const [column, row] of line) {
-      const disc = board[column][row]; // undefined if the cell is empty
-      if (disc === me) mine++;
-      else if (disc !== undefined) theirs++;
+      if (row >= board[column].length) continue; // empty cell
+      if (board[column][row] === me) mine++;
+      else theirs++;
     }
     if (theirs === 0) score += LINE_SCORES[mine];
     if (mine === 0) score -= LINE_SCORES[theirs];
@@ -94,12 +95,11 @@ export function chooseColumn(board, me, level) {
   return searchBestMove(board, me, LEVELS[level].depth).column;
 }
 
+// The search above expects every player to get their own digit.
 // The computer could always solve a circuit by trying every setting.
 // To be a fair opponent, it sometimes picks a wrong setting on purpose.
-export function chooseInputs(circuit, level, random) {
-  const wantedOutput = random() < LEVELS[level].mistakeRate ? 0 : 1;
-  const options = allSettings(circuit.inputCount).filter(
-    (setting) => evaluate(circuit, setting) === wantedOutput
-  );
-  return randomItem(random, options);
+export function chooseInputs(circuit, me, level, random) {
+  const makesMistake = random() < LEVELS[level].mistakeRate;
+  const digit = digitOf(makesMistake ? otherPlayer(me) : me);
+  return randomItem(random, settingsFor(circuit, digit));
 }

@@ -2,8 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createRandom } from "../js/random.js";
 import {
-  GATES, DIFFICULTIES, allSettings, correctSettings, evaluate, evaluateWires,
-  generateCircuit, inputMatters, simplestSetting,
+  GATES, DIFFICULTIES, allSettings, evaluate, evaluateWires,
+  generateCircuit, inputMatters, settingsFor, simplestSetting,
 } from "../js/circuits.js";
 
 // Outputs for the inputs 00, 01, 10, 11 (for NOT: 0, 1).
@@ -41,10 +41,12 @@ test("evaluateWires gives the value of every wire", () => {
   assert.equal(evaluate(example, [0, 1]), 1);
 });
 
-test("the simplest setting is correct and has the fewest 1s", () => {
-  assert.deepEqual(simplestSetting(example), [0, 1]);
+test("the simplest setting gives the wanted digit with the fewest 1s", () => {
+  assert.deepEqual(simplestSetting(example, 1), [0, 1]);
+  assert.deepEqual(simplestSetting(example, 0), [0, 0]);
   const xnor = { inputCount: 2, gates: [{ type: "XNOR", from: [0, 1] }] };
-  assert.deepEqual(simplestSetting(xnor), [0, 0]);
+  assert.deepEqual(simplestSetting(xnor, 1), [0, 0]);
+  assert.deepEqual(simplestSetting(xnor, 0), [0, 1]);
 });
 
 test("the same seed gives the same circuit", () => {
@@ -65,18 +67,34 @@ for (const difficulty of Object.keys(DIFFICULTIES)) {
     for (let i = 0; i < 1000; i++) {
       const circuit = generateCircuit(random, difficulty);
       const message = JSON.stringify(circuit);
-      const correct = correctSettings(circuit).length;
+      const total = 2 ** circuit.inputCount;
+      const ones = settingsFor(circuit, 1).length;
+      const zeros = settingsFor(circuit, 0).length;
 
       assert.equal(circuit.inputCount, INPUTS[difficulty], message);
       assert.ok(circuit.gates.length >= fewest, message);
       assert.ok(circuit.gates.length <= most, message);
-      assert.ok(correct >= 1, message);
-      assert.ok(correct <= 2 ** circuit.inputCount / 2, message);
+      assert.ok(ones >= total / 4 && ones <= (3 * total) / 4, message);
+      assert.ok(zeros >= total / 4, message);
       for (let input = 0; input < circuit.inputCount; input++) {
         assert.ok(inputMatters(circuit, input), message);
       }
       circuit.gates.forEach((gate) => typesSeen.add(gate.type));
     }
     assert.equal(typesSeen.size, 7, "all seven gate types should appear");
+  });
+}
+
+for (const difficulty of Object.keys(DIFFICULTIES)) {
+  test(`${difficulty} circuits output 1 and 0 about equally often`, () => {
+    let ones = 0;
+    let settings = 0;
+    for (let seed = 1; seed <= 3000; seed++) {
+      const circuit = generateCircuit(createRandom(seed), difficulty);
+      ones += settingsFor(circuit, 1).length;
+      settings += 2 ** circuit.inputCount;
+    }
+    const share = ones / settings;
+    assert.ok(share > 0.48 && share < 0.52, `share of 1s: ${share}`);
   });
 }

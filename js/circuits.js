@@ -64,17 +64,19 @@ export function allSettings(inputCount) {
   return settings;
 }
 
-export function correctSettings(circuit) {
+// Every setting that makes the circuit output the wanted digit (0 or 1).
+export function settingsFor(circuit, digit) {
   return allSettings(circuit.inputCount).filter(
-    (setting) => evaluate(circuit, setting) === 1
+    (setting) => evaluate(circuit, setting) === digit
   );
 }
 
+// The simplest setting that outputs the wanted digit.
 // "Simplest" means the fewest inputs set to 1.
 // If two settings are equal, the first one in binary order is used.
-export function simplestSetting(circuit) {
+export function simplestSetting(circuit, digit) {
   const countOnes = (setting) => setting.filter((bit) => bit === 1).length;
-  return correctSettings(circuit).reduce((best, setting) =>
+  return settingsFor(circuit, digit).reduce((best, setting) =>
     countOnes(setting) < countOnes(best) ? setting : best
   );
 }
@@ -90,11 +92,13 @@ export function inputMatters(circuit, input) {
   });
 }
 
-// The rules every circuit in the game must follow.
+// The rules every circuit in the game must follow. One player needs a 1 and
+// the other needs a 0, so each digit must come from at least a quarter of
+// the settings. (Then neither can come from more than three quarters.)
 export function isFair(circuit) {
-  const correct = correctSettings(circuit).length;
-  const total = 2 ** circuit.inputCount;
-  if (correct < 1 || correct > total / 2) return false;
+  const quarter = 2 ** circuit.inputCount / 4;
+  if (settingsFor(circuit, 1).length < quarter) return false;
+  if (settingsFor(circuit, 0).length < quarter) return false;
 
   for (let input = 0; input < circuit.inputCount; input++) {
     if (!inputMatters(circuit, input)) return false;

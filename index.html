@@ -11,7 +11,7 @@
 </head>
 <body>
   <header class="top">
-    <h1>Logic Four</h1>
+    <h1>Logic Four<span id="logo"></span></h1>
     <p id="mode-name"></p>
     <nav>
       <button type="button" id="new-game-button">New game</button>
@@ -28,7 +28,10 @@
 
     <section class="scope" aria-label="Circuit">
       <div class="screen">
-        <p class="screen-title" id="screen-title"></p>
+        <div class="screen-top">
+          <p class="screen-title" id="screen-title"></p>
+          <p class="target" id="target"></p>
+        </div>
         <div class="screen-circuit" id="circuit"></div>
         <p class="screen-message" id="message" role="status"></p>
       </div>
@@ -42,7 +45,7 @@
   <dialog id="new-game" aria-labelledby="new-game-title">
     <form method="dialog">
       <h2 id="new-game-title">Start a game</h2>
-      <p>Get four in a row. Your disc only falls if the column's circuit outputs 1.</p>
+      <p>One player is 1, the other is 0. The disc that falls is whatever the circuit outputs.</p>
       <div class="mode-choices">
         <button value="easy">Computer, easy</button>
         <button value="medium">Computer, medium</button>
@@ -58,12 +61,13 @@
       <h2 id="help-title">How to play</h2>
       <ol>
         <li>Pick a column. Its circuit appears on the screen.</li>
-        <li>Set the inputs to 0 or 1 so that the circuit's output is 1.</li>
-        <li>Press Drop. Output 1: your disc falls. Output 0: you lose the turn.</li>
-        <li>Four discs in a row win: across, up or diagonal.</li>
+        <li>Set its inputs so that the output is your digit. Player 1 needs a 1, player 2 needs a 0.</li>
+        <li>Press Drop. The output is the disc that falls, so a wrong answer drops your opponent's disc.</li>
+        <li>Four 1s in a row win for player 1, four 0s for player 2: across, up or diagonal.
+          It does not matter who dropped the last disc.</li>
       </ol>
       <p>After Drop, a thick solid wire carries a 1 and a thin dashed wire carries a 0.
-        The column then gets a new circuit. The centre column has the hardest ones.</p>
+        If you were wrong, you also see a setting that works. The column then gets a new circuit. The centre column has the hardest ones.</p>
       <p><a href="gates.html" target="_blank">See every gate and its truth table</a> (opens a new tab)</p>
       <h3>Keyboard</h3>
       <dl class="keys">
