@@ -4,7 +4,7 @@ Four in a row with logic gates. Player 1 plays the digit 1 and player 2 plays th
 digit 0. Your gate decides which digit falls.
 
 It is plain HTML, CSS and JavaScript. There is no framework and no build step.
-The only library is PeerJS, used for online games and saved in `vendor/`.
+There are no libraries either.
 
 I built this project with the help of Claude Code.
 
@@ -48,6 +48,8 @@ Run the tests with `node --test`. Run the measurements with
 | `js/board.js` | Drops discs and finds four in a row |
 | `js/game.js` | One turn: gate, disc, winner, next player |
 | `js/computer.js` | The computer player |
+| `js/rooms.js` | Room codes, shared with the server |
+| `server/worker.js` | The server for online games |
 | `js/online.js` | Online messages and their checks |
 | `js/match.js` | Time for a turn, wins needed and the score |
 | `js/sounds.js` | Short sounds, made in the browser |
@@ -75,16 +77,17 @@ plays at random. How often each level wins is in [results.md](results.md).
 
 ## Online games
 
-- The two browsers connect directly to each other, so the players can see each
-  other's IP address. Only play with people you trust with that.
-- Some networks, for example at schools or companies, block direct connections.
-  Then an online game may not work.
-- There is no server of our own. PeerJS's free public server helps the players
-  find each other, so new games cannot start if it is down. PeerJS also uses a
-  Google server to find a route, and it can try its own public relay servers
-  when a direct route fails.
+- The messages go through a small server on Cloudflare Workers, in `server/`. It
+  passes them on and stores nothing. Each browser checks every message itself.
+- The first version connected the two browsers directly with PeerJS. That failed
+  between a laptop and a phone: its free relay servers were gone.
+- After a lost connection both sides try again for 90 seconds. The host has the
+  full list of moves and sends it again, so both boards are the same.
 - If the guest reloads the page, the game continues. If the host closes or
   reloads the page, the room is gone.
+
+To run your own server, change the addresses in `server/worker.js` and
+`js/online.js`, and run `npx wrangler deploy` in `server/`.
 
 ## Limits
 
@@ -96,5 +99,4 @@ plays at random. How often each level wins is in [results.md](results.md).
 
 ## Licence
 
-MIT, see [LICENSE](LICENSE). PeerJS has its own MIT licence in
-`vendor/peerjs/LICENSE`.
+MIT, see [LICENSE](LICENSE).

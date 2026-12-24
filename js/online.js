@@ -1,4 +1,5 @@
-// Online play for two browsers, using PeerJS (WebRTC).
+// Online play for two browsers. The messages go through the small server in
+// server/worker.js, so it works on every network that can open the page.
 // This file sends and checks messages. It never touches the page,
 // and it does not know the rules: those stay in game.js.
 //
@@ -8,34 +9,11 @@
 //   both            { type: "say", index }   (one of the ready-made messages)
 //   guest -> host   { type: "hello", name }
 //   guest -> host   { type: "rematch" }
-//   host  -> guest  { type: "full" }   (somebody else is already playing)
 
 import { COLUMNS, canDrop } from "./board.js";
 import { createGame, takeTurn } from "./game.js";
 import { cleanMatch } from "./match.js";
-
-// ---------- Room codes ----------
-
-// No 0, O, 1, I or L, because they are easy to mix up.
-const CODE_LETTERS = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
-const CODE_LENGTH = 5;
-const ID_PREFIX = "logic-four-"; // so we do not meet other PeerJS users
-
-export function makeCode(random = Math.random) {
-  let code = "";
-  for (let i = 0; i < CODE_LENGTH; i++) {
-    code += CODE_LETTERS[Math.floor(random() * CODE_LETTERS.length)];
-  }
-  return code;
-}
-
-// Cleans up a typed code. Returns null if it cannot be a room code.
-export function cleanCode(text) {
-  const code = String(text).trim().toUpperCase();
-  const isValid = code.length === CODE_LENGTH &&
-    [...code].every((letter) => CODE_LETTERS.includes(letter));
-  return isValid ? code : null;
-}
+import { CLOSE_CODES, makeCode } from "./rooms.js";
 
 const NAME_LENGTH = 12;
 
@@ -80,153 +58,174 @@ export function gameFromStart(message) {
 
 // ---------- Connecting ----------
 //
-// Both functions below return { send, close } and report back with:
-//   onStatus(status): "waiting", "connected", "left", "wrong-code",
-//                     "full" or "failed"
+// createRoom and joinRoom return { send, close } and report back with:
+//   onStatus(status): "waiting", "connected", "left", "reconnecting",
+//                     "wrong-code", "full" or "failed"
 //   onMessage(message): an object from the other player, not checked yet
 
-const JOIN_TIMEOUT = 20000; // milliseconds
-const RECONNECT_DELAY = 3000;
+const ROOM_SERVER = "wss://logic-four-rooms.spy1198.workers.dev";
 
-const LOST_AFTER = 8000;
+const OPEN_TIMEOUT = 15000; // milliseconds
+const JOIN_TIMEOUT = 20000;
+const PING_EVERY = 10000;
+const LOST_AFTER = 25000; // without any answer
+const RETRY_DELAY = 3000;
+const RETRY_FOR = 90000;
 
-// A closed page says goodbye, but a crash or a lost network does not.
-// If the connection stays silent for a while, close it ourselves.
-function closeWhenLost(connection) {
-  let timer;
-  connection.peerConnection.addEventListener("iceconnectionstatechange", (event) => {
-    clearTimeout(timer);
-    if (event.target.iceConnectionState === "disconnected") {
-      timer = setTimeout(() => connection.close(), LOST_AFTER);
-    }
-  });
-}
-
+const newId = () => String(Math.random()).slice(2);
 const isMessage = (data) => typeof data === "object" && data !== null;
 
-export function createRoom({ onCode, onStatus, onMessage }) {
-  let peer;
-  let guest = null; // the connection to the other player
-  let closed = false;
+// One connection to the server. After a lost connection it tries again for a
+// while, with the same id, so the server knows it is the same player.
+//   onServer(status): "welcome", "joined" or "left"
+//   onLost():         the connection is gone, trying again
+//   onEnd(closeCode): refused by the server, or gave up trying
+function connect({ role, code, id, onServer, onMessage, onLost, onEnd }) {
+  let socket = null;
+  let wasWelcome = false;
+  let lostSince = null;
+  let ended = false;
+  let timer; // the next ping, retry or timeout
+  let lastHeard;
 
-  function openRoom() {
-    const code = makeCode();
-    peer = new globalThis.Peer(ID_PREFIX + code);
-    let hasOpened = false;
+  function open() {
+    const mine = new WebSocket(`${ROOM_SERVER}/${code}?role=${role}&id=${id}`);
+    socket = mine;
+    timer = setTimeout(() => lose(mine), OPEN_TIMEOUT);
 
-    peer.on("open", () => {
-      if (hasOpened) return; // back after a lost connection to the server
-      hasOpened = true;
-      onCode(code);
-      onStatus("waiting");
+    mine.addEventListener("open", () => {
+      if (mine !== socket) return;
+      clearTimeout(timer);
+      lastHeard = Date.now();
+      timer = setInterval(() => {
+        if (Date.now() - lastHeard > LOST_AFTER) lose(mine);
+        else mine.send("ping");
+      }, PING_EVERY);
     });
-    peer.on("connection", (connection) => {
-      connection.on("open", () => welcome(connection));
+    mine.addEventListener("message", (event) => {
+      if (mine !== socket) return;
+      lastHeard = Date.now();
+      if (event.data === "pong") return;
+      const { from, status, message } = JSON.parse(event.data);
+      if (from === "player" && isMessage(message)) onMessage(message);
+      if (from !== "server") return;
+      if (status === "welcome") {
+        wasWelcome = true;
+        lostSince = null;
+      }
+      onServer(status);
     });
-    peer.on("disconnected", () => {
-      // The server is only needed to find each other, so a running game goes
-      // on. But the guest may want to come back, so keep the room listed.
-      setTimeout(() => {
-        if (!closed && !peer.destroyed) peer.reconnect();
-      }, RECONNECT_DELAY);
-    });
-    peer.on("error", (error) => {
-      if (closed || hasOpened) return;
-      peer.destroy();
-      if (error.type === "unavailable-id") openRoom(); // code in use, try another
-      else onStatus("failed");
-    });
+    mine.addEventListener("close", (event) => lose(mine, event.code));
   }
 
-  function welcome(connection) {
-    if (closed) return;
-    // After a reload the old connection can look alive for a while. The guest
-    // sends the same guestId again, so we know it is not a third person.
-    const guestId = connection.metadata?.guestId;
-    const isSameGuest = typeof guestId === "string" && guestId === guest?.metadata?.guestId;
-    if (guest && !isSameGuest) {
-      connection.send({ type: "full" });
-      setTimeout(() => connection.close(), 1000); // give the message time to arrive
+  function lose(lost, closeCode) {
+    if (lost !== socket || ended) return; // an old connection
+    stop();
+    const now = Date.now();
+    const isFirst = lostSince === null;
+    lostSince ??= now;
+    const isOver = !wasWelcome || closeCode === CLOSE_CODES.replaced ||
+      closeCode === CLOSE_CODES.badMessage || now - lostSince > RETRY_FOR;
+    if (isOver) {
+      ended = true;
+      onEnd(closeCode);
       return;
     }
-
-    const oldConnection = guest;
-    guest = connection;
-    closeWhenLost(connection);
-    oldConnection?.close();
-
-    connection.on("data", (data) => {
-      if (connection === guest && isMessage(data)) onMessage(data);
-    });
-    connection.on("close", () => {
-      if (connection !== guest || closed) return;
-      guest = null;
-      onStatus("left");
-    });
-    onStatus("connected");
+    timer = setTimeout(open, RETRY_DELAY);
+    if (isFirst) onLost();
   }
 
-  openRoom();
+  // Timeouts and intervals share their ids, so one call clears both.
+  function stop() {
+    clearTimeout(timer);
+    const old = socket;
+    socket = null;
+    old?.close();
+  }
+
+  open();
   return {
-    send: (message) => guest?.send(message),
+    send(message) {
+      if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify(message));
+    },
     close() {
-      closed = true;
-      peer.destroy();
+      ended = true;
+      stop();
     },
   };
 }
 
-export function joinRoom(code, guestId, { onStatus, onMessage }) {
-  let connection = null;
-  let connected = false;
-  let finished = false;
+export function createRoom({ onCode, onStatus, onMessage }) {
+  const id = newId();
+  let connection;
 
-  const peer = new globalThis.Peer();
-
-  // Report the last status and stop.
-  function finish(status) {
-    if (finished) return;
-    finished = true;
-    clearTimeout(timeout);
-    peer.destroy();
-    onStatus(status);
+  function openRoom() {
+    const code = makeCode();
+    let isListed = false;
+    connection = connect({
+      role: "host", code, id, onMessage,
+      onServer(status) {
+        if (status === "welcome" && !isListed) onCode(code);
+        if (status === "welcome") {
+          isListed = true;
+          onStatus("waiting");
+        }
+        if (status === "joined") onStatus("connected");
+        if (status === "left") onStatus("left");
+      },
+      onLost: () => onStatus("reconnecting"),
+      onEnd(closeCode) {
+        if (closeCode === CLOSE_CODES.taken) openRoom(); // code in use, try another
+        else onStatus("failed");
+      },
+    });
   }
 
-  const timeout = setTimeout(() => finish("failed"), JOIN_TIMEOUT);
+  openRoom();
+  return {
+    send: (message) => connection.send(message),
+    close: () => connection.close(),
+  };
+}
 
-  peer.on("open", () => {
-    if (connection) return;
-    connection = peer.connect(ID_PREFIX + code, {
-      reliable: true,
-      serialization: "json",
-      metadata: { guestId },
-    });
-    connection.on("data", (data) => {
-      if (finished || !isMessage(data)) return;
-      if (data.type === "full") return finish("full");
+const REFUSALS = { [CLOSE_CODES.noRoom]: "wrong-code", [CLOSE_CODES.full]: "full" };
+
+export function joinRoom(code, guestId, { onStatus, onMessage }) {
+  let connected = false; // true after the first message of the host
+  const connection = connect({
+    role: "guest", code, id: guestId,
+    onServer(status) {
+      if (status !== "left") return;
+      connected = false;
+      onStatus("left");
+    },
+    onMessage(message) {
       if (!connected) {
         connected = true;
         clearTimeout(timeout);
-        closeWhenLost(connection);
         onStatus("connected");
       }
-      onMessage(data);
-    });
-    connection.on("close", () => finish(connected ? "left" : "failed"));
+      onMessage(message);
+    },
+    onLost() {
+      connected = false;
+      onStatus("reconnecting");
+    },
+    onEnd(closeCode) {
+      clearTimeout(timeout);
+      onStatus(REFUSALS[closeCode] ?? "failed");
+    },
   });
-  peer.on("error", (error) => {
-    if (error.type === "peer-unavailable") finish("wrong-code");
-    else if (!connected) finish("failed");
-  });
+  const timeout = setTimeout(() => {
+    connection.close();
+    onStatus("failed");
+  }, JOIN_TIMEOUT);
 
   return {
-    send: (message) => {
-      if (connected && !finished) connection.send(message);
-    },
+    send: (message) => connection.send(message),
     close() {
-      finished = true;
       clearTimeout(timeout);
-      peer.destroy();
+      connection.close();
     },
   };
 }

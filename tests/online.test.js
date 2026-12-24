@@ -2,7 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createGame, takeTurn } from "../js/game.js";
 import { createMatch } from "../js/match.js";
-import { cleanCode, cleanName, gameFromStart, isValidMove, makeCode } from "../js/online.js";
+import { cleanName, gameFromStart, isValidMove } from "../js/online.js";
+import { cleanCode, makeCode } from "../js/rooms.js";
 import { forceMove } from "./helpers.js";
 
 const goodMove = (game, column) => ({

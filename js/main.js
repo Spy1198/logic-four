@@ -7,7 +7,8 @@ import { boardSvg, discSvg, gateSvg, inputsSvg } from "./draw.js";
 import { createGame, digitOf, otherPlayer, takeTurn } from "./game.js";
 import { GATES, HAND_SIZE } from "./gates.js";
 import { MAX_SECONDS, createMatch, matchWinner, nextMatch, scoreAfter } from "./match.js";
-import { cleanCode, cleanName, createRoom, gameFromStart, isValidMove, joinRoom } from "./online.js";
+import { cleanName, createRoom, gameFromStart, isValidMove, joinRoom } from "./online.js";
+import { cleanCode } from "./rooms.js";
 import { playDrop, playLoss, playMessage, playPick, playTick, playWin, setSound } from "./sounds.js";
 
 const HUMAN = 1;
@@ -180,16 +181,13 @@ const STATUS_TEXTS = {
   connected: "Connected.",
   "wrong-code": "No open room has this code. Check it and try again.",
   full: "This room is full. Two players are already in it.",
-  failed: "Can't connect. Check your internet. Some networks block direct connections.",
+  failed: "Can't connect. Check your internet and try again.",
+  reconnecting: "Connection lost. Trying again...",
+  left: "Your friend left. Keep this page open: the game goes on if they come back.",
 };
 
 function showOnlineStatus(status) {
-  let text = STATUS_TEXTS[status];
-  if (status === "left") {
-    text = me === 1
-      ? "Your friend left. Keep this page open: they can come back with the same link."
-      : "Your friend left. If they are still there, reload this page to come back.";
-  }
+  const text = STATUS_TEXTS[status];
   page("online-status").textContent = text;
   // The code stays visible, also when the window with the link is closed.
   const code = status === "waiting" ? ` Room code: ${page("room-code").textContent}` : "";
@@ -230,7 +228,6 @@ function hostGame() {
   startAsHost(1);
   page("online-choices").hidden = true;
   showOnlineStatus("opening");
-  if (!globalThis.Peer) return onlineFailed("failed");
 
   room = createRoom({
     onCode(code) {
@@ -280,7 +277,6 @@ function joinGame(code) {
   startGame(); // an empty board until the host sends the real game
   page("online-choices").hidden = true;
   showOnlineStatus("joining");
-  if (!globalThis.Peer) return onlineFailed("failed");
 
   setRoomInAddress(code);
   room = joinRoom(code, getGuestId(), {
@@ -290,7 +286,7 @@ function joinGame(code) {
         page("online").close();
         room.send({ type: "hello", name: readName() });
       }
-      if (connected || status === "left") showOnlineStatus(status);
+      if (connected || status === "left" || status === "reconnecting") showOnlineStatus(status);
       else onlineFailed(status);
       startTurn();
     },
